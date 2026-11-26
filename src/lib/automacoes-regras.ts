@@ -15,6 +15,7 @@ import { mensagensDaRegra, regrasDaGravacao } from "@/lib/avisos-gravacao-textos
 import { areaDoGestor, arteDoRelatorio, humorDoBriefing, humorDoSemanal } from "@/lib/avisos-arte"
 import { cobrarQuemPediu } from "@/lib/cobranca-solicitante"
 import { TODOS_STATUS_DA_COBRANCA, ambienteDesligado, diaUtilEmSaoPaulo } from "@/lib/cobranca-solicitante-regra"
+import { recebeSemanalDaArea } from "@/lib/avisos-gestao"
 import { moduloAtivo } from "@/lib/modulos-org"
 
 export const ROTINAS = ["alertas","monitor","prazos","lembretes","cobranca","briefing","vistoria","limpeza","gravacoes"] as const
@@ -167,7 +168,10 @@ async function cobrancasAQuemPediu(org:string,r:Resumo) {
 async function gestores(tx:Tx,org:string) {
   return tx.usuario.findMany({where:{status:"ativo",telefone:{not:null},organizacoes:{some:{organizacaoId:org,papel:{in:["admin","gestor"]}}}},select:{id:true,telefone:true,organizacoes:{where:{organizacaoId:org},select:{areas:true,funcaoProfissional:true}}}})
 }
+// Bom-dia da gestão: só de segunda a sexta (Giovani, 26/11: "tudo bem enxuto").
+// Sábado e domingo ninguém age pelo Flow, e a frase é a mesma do dia anterior.
 async function briefing(org:string,r:Resumo) {
+  if(!diaUtilEmSaoPaulo(new Date())) return
   await transacao(org,async tx=>{
     const pendencias=await tx.alertaIA.count({where:{organizacaoId:org,status:"ativo"}})
     const humor=humorDoBriefing(pendencias)
@@ -190,7 +194,7 @@ async function relatorios(org:string,r:Resumo) {
       r.relatoriosCriados+=criado.count
       if(!criado.count) return
       const arte=arteDoRelatorio(area==="design" ? "gr" : "av",humorDoSemanal(snapshot.demandasCriadas,snapshot.concluidas))
-      for(const g of await gestores(tx,org)) await agendar(tx,org,{tipo:"gestor",id:g.id,revisao:hoje,regra:chaveRegra,arte},g.telefone,
+      for(const g of (await gestores(tx,org)).filter(g=>recebeSemanalDaArea(g.organizacoes[0]?.areas,area))) await agendar(tx,org,{tipo:"gestor",id:g.id,revisao:hoje,regra:chaveRegra,arte},g.telefone,
         `Resumo semanal de ${area} disponível no Flow (${recorte.de} a ${recorte.ate}).`,new Date(Date.now()+86400_000),r)
     })
   }

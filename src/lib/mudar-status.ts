@@ -23,6 +23,7 @@ import { permissoesEfetivas } from "@/lib/permissoes-server"
 import { avisarEspelhoNovo, type EspelhoGarantido } from "@/lib/espelho-do-videomaker"
 import type { StatusInterno } from "@prisma/client"
 import { categoriaDoKanban } from "@/lib/avisos-categorias"
+import { gestaoAvisadaNaHora } from "@/lib/avisos-gestao"
 import { novoTokenPublico } from "@/lib/acompanhamento-gravacao"
 import { renovarLinkDaNotaSeVencido } from "@/lib/nota-fiscal-arquivo"
 
@@ -450,7 +451,8 @@ async function notificarMudancaKanban(aviso: Omit<DadosAvisoKanban, "telefonesGe
 }) {
   const { demandaId, organizacaoId, soEditor, ...dados } = aviso
   try {
-    const gestores = await prisma.usuario.findMany({
+    // Só as etapas que pedem a gestão (lib/avisos-gestao.ts) vão a ela na hora.
+    const gestores = !gestaoAvisadaNaHora(dados.statusNovo) ? [] : await prisma.usuario.findMany({
       where: {
         tipo: { in: ["admin", "gestor"] as import("@prisma/client").TipoUsuario[] },
         status: "ativo",
