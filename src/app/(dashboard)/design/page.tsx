@@ -8,7 +8,7 @@ import { Plus } from "lucide-react"
 import { FiltrosQuadro, lerPeriodo } from "@/components/kanban/FiltrosQuadro"
 import { KanbanBoard } from "@/components/kanban/KanbanBoard"
 import { GROWTH_COLUNAS, GROWTH_COLUNA_PARA_STATUS, growthColunaDe, type GrowthColunaId } from "@/lib/growth-kanban"
-import { TIPOS_CONTEUDO } from "@/lib/growth-conteudo"
+import { useTiposGrowth } from "@/components/demandas/SeletorTipoGrowth"
 import { toast } from "sonner"
 import { BarraVisao } from "@/components/demandas/BarraVisao"
 import actionStyles from "@/components/demandas/DemandAction.module.css"
@@ -52,6 +52,12 @@ function GrowthKanban() {
   const { data: lData } = useSWR<{ linhas: { id: string; nome: string }[] }>("/api/growth/linhas-projetos", fetcher)
   const linhas = lData?.linhas ?? []
   const { data: pData } = useSWR<{ produtos: { id: string; nome: string }[] }>("/api/produtos?limit=200", fetcher)
+  // O filtro procura em todo tipo que a empresa já usou — escondido ou
+  // excluído também: card antigo continua sendo filtrável.
+  const { rotulos: rotulosTipos } = useTiposGrowth()
+  const opcoesTipo = Object.entries(rotulosTipos)
+    .map(([valor, rotulo]) => ({ valor, rotulo }))
+    .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))
   const produtos = pData?.produtos ?? []
 
   const [navegacaoFila,setNavegacaoFila] = useState({filtro:"",pagina:1})
@@ -138,7 +144,7 @@ function GrowthKanban() {
                 // então "Pessoa" é a lista de responsáveis, sem prefixo de papel.
                 { id: "pessoa", rotulo: "Pessoa", valor: filtroResp, onChange: setFiltroResp, opcoes: responsaveis.map(r => ({ valor: r.id, rotulo: r.label ?? r.nome })) },
                 { id: "linha", rotulo: "Linha de produto", valor: filtroLinha, onChange: setFiltroLinha, opcoes: linhas.map(l => ({ valor: l.id, rotulo: l.nome })) },
-                { id: "tipo", rotulo: "Tipo de conteúdo", valor: filtroTipo, onChange: setFiltroTipo, opcoes: TIPOS_CONTEUDO.map(t => ({ valor: t.key, rotulo: t.label })) },
+                { id: "tipo", rotulo: "Tipo de conteúdo", valor: filtroTipo, onChange: setFiltroTipo, opcoes: opcoesTipo },
                 { id: "produto", rotulo: "Produto", valor: filtroProduto, onChange: setFiltroProduto, opcoes: produtos.map(p => ({ valor: p.id, rotulo: p.nome })) },
               ]}
             />
