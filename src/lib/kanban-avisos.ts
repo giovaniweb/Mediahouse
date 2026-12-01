@@ -9,6 +9,7 @@
 import { entregaPecaVisual } from "@/lib/growth-conteudo"
 import { variar } from "@/lib/variacao"
 import { arteDoKanban, arteDoParabens, type FamiliaArte } from "@/lib/avisos-arte"
+import { gestaoAvisadaNaHora } from "@/lib/avisos-gestao"
 
 export type DestinatarioKanban =
   | "videomaker" | "solicitante" | "gestor" | "editor" | "executor"
@@ -271,10 +272,14 @@ export function destinatariosDoAviso(d: DadosAvisoKanban): AvisoDestinatario[] {
   add(d.telefoneSolicitanteSistema, texto("solicitante"), "solicitante")
   add(d.telefoneSolicitanteWhatsapp, texto("solicitante"), "solicitante")
 
-  // Gestão por último.
-  const avisoExecutor = d.autorEhGestor ? null : AVISO_GESTOR_QUANDO_EXECUTOR_MEXE[statusNovo]
-  const msgGestor = texto("gestor") ?? (avisoExecutor ? avisoExecutor(ref, d.autorNome) : null)
-  for (const tel of d.telefonesGestores) add(tel, msgGestor, "gestor")
+  // Gestão por último, e só quando o card pede uma ação dela (recusa do
+  // videomaker, impedimento, aprovação sem link). O andamento — aceitou, brutos, editado, aprovado,
+  // "Fulano começou" — fica no quadro e no resumo do fim do dia (26/11/2026).
+  if (gestaoAvisadaNaHora(statusNovo, d.linkAprovacao)) {
+    const avisoExecutor = d.autorEhGestor ? null : AVISO_GESTOR_QUANDO_EXECUTOR_MEXE[statusNovo]
+    const msgGestor = texto("gestor") ?? (avisoExecutor ? avisoExecutor(ref, d.autorNome) : null)
+    for (const tel of d.telefonesGestores) add(tel, msgGestor, "gestor")
+  }
 
   // Social Media quando o vídeo fica pronto para postar.
   if (statusNovo === "postagem_pendente") {
