@@ -114,7 +114,10 @@ export function SeletorTipoGrowth({ valor, onChange, erro, dados, recarregar }: 
       return
     }
     if (e.key === "Escape") { e.preventDefault(); fechar(); return }
-    if (e.key === "Tab") { fechar(false); return }
+    // Tab segue para dentro da lista quando há ações nela ("Novo tipo", "Editar
+    // lista", botões do modo editar); quem fecha é a saída do foco do componente
+    // (onBlur da raiz). Sem ações, ou com Shift+Tab, fecha como o select.
+    if (e.key === "Tab") { if (e.shiftKey || !(dados.podeEditar || editando)) fechar(false); return }
     if (editando) return
     if (e.key === "ArrowDown") { e.preventDefault(); setAtivo((i) => Math.min(lista.length - 1, i + 1)) }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAtivo((i) => Math.max(0, i - 1)) }
@@ -169,7 +172,10 @@ export function SeletorTipoGrowth({ valor, onChange, erro, dados, recarregar }: 
   const escondidos = dados.tipos.filter((t) => t.oculto).length
 
   return (
-    <div ref={raiz} className="relative">
+    <div ref={raiz} className="relative"
+      // Só quando o foco vai para outro elemento: clicar numa opção (que não recebe
+      // foco) dá relatedTarget nulo, e o clique fora já é do pointerdown.
+      onBlur={(e) => { const alvo = e.relatedTarget as Node | null; if (aberto && alvo && !raiz.current?.contains(alvo)) fechar(false) }}>
       <button
         ref={botao}
         type="button"
