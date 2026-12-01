@@ -37,7 +37,13 @@ const pessoas = { admin: `${p}-admin`, solicitante: `${p}-solic`, outro: `${p}-o
 const papelDe: Record<keyof typeof pessoas, TipoUsuario> = { admin: "admin", solicitante: "solicitante", outro: "solicitante" }
 const telSolicitante = "5541998770001", telOutro = "5541998770002", telDigitado = "5541998770099"
 const http = vi.mocked(fetch)
-const QUARTA = new Date("2026-11-25T12:00:00Z"), QUINTA = new Date("2026-11-26T12:00:00Z"), SABADO = new Date("2026-11-28T12:00:00Z")
+// A quarta mais próxima de hoje, e não uma data fixa: a rota pública confere a
+// validade do link no banco (org_por_credencial usa now() do Postgres, que não
+// segue o relógio falso do vitest). Com data fixa, o teste vencia com o calendário.
+const DIA = 86400_000
+const QUARTA = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); while (d.getUTCDay() !== 3) d.setTime(d.getTime() + DIA); return d })()
+const QUINTA = new Date(QUARTA.getTime() + DIA), SABADO = new Date(QUARTA.getTime() + 3 * DIA)
+const isoDe = (d: Date) => d.toISOString().slice(0, 10)
 
 function como(quem: keyof typeof pessoas) {
   const papel = papelDe[quem]
@@ -127,7 +133,7 @@ describe("rotina diária", () => {
     let s = await saidasDo(id)
     expect(s).toHaveLength(1)
     expect(s[0].destinatarioTipo).toBe("usuario")
-    expect(s[0].regraContexto).toMatchObject({ tipo: "solicitante", id, regra: "cobranca_aprovacao", revisao: "2026-11-25:1" })
+    expect(s[0].regraContexto).toMatchObject({ tipo: "solicitante", id, regra: "cobranca_aprovacao", revisao: `${isoDe(QUARTA)}:1` })
     expect((s[0].regraContexto as { arte?: string }).arte).toBeUndefined()
     expect(texto(s[0])).toContain(`https://nuflow.test/aprovar/${p}-aprov`)
     expect(texto(s[0])).toContain("Olá, Ana!")
@@ -140,7 +146,7 @@ describe("rotina diária", () => {
     await executarRotina(org, "cobranca")
     s = await saidasDo(id)
     expect(s).toHaveLength(2)
-    expect(s[1].regraContexto).toMatchObject({ revisao: "2026-11-26:2", arte: "videospc_aprovar" })
+    expect(s[1].regraContexto).toMatchObject({ revisao: `${isoDe(QUINTA)}:2`, arte: "videospc_aprovar" })
     expect(texto(s[1])).toContain("Lembrete nº 2")
   })
 
