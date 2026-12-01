@@ -166,3 +166,24 @@ describe("catálogo", () => {
     expect(enganosos).toEqual(["carrossel.statusCopy"])
   })
 })
+
+describe("blog", () => {
+  const blog = tipoConteudoDe("blog")!
+
+  it("existe no catálogo, em ordem alfabética", () => {
+    const labels = TIPOS_CONTEUDO.map((t) => t.label)
+    expect(labels).toContain("Blog")
+    expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, "pt-BR")))
+  })
+
+  it("pergunta tema, palavra-chave, público, tamanho e CTA — nada do rodapé", () => {
+    expect(blog.campos.map((c) => c.key)).toEqual([CHAVE_DESCRICAO, "palavraChave", "publico", "tamanho", "cta"])
+    expect(campoDescricaoDe(blog)!.label).toBe("Tema e objetivo do artigo")
+  })
+
+  it("tamanho é escolha fechada de três faixas", () => {
+    const tamanho = blog.campos.find((c) => c.key === "tamanho")!
+    expect(tamanho.tipo).toBe("select")
+    expect(tamanho.opcoes).toHaveLength(3)
+  })
+})

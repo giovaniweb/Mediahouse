@@ -476,6 +476,26 @@ try {
     r.rows.length === 1 && r.fields.map((f) => f.name).join(",") === "id,media,avaliacoes" && r.rows[0].avaliacoes === 1,
     "score_rede: a empresa B vê só média e quantidade da rede, sem comentário nem empresa"
   )
+
+  // 22. Tipos de demanda do Growth por empresa (20261201000000): o tipo criado
+  // ou escondido por uma empresa não aparece nem é gravado na outra; o mesmo
+  // nome pode existir nas duas, nunca duas vezes na mesma.
+  for (const [id, org] of [["rls-tipo-a", A], ["rls-tipo-b", B]]) {
+    await inserir("tipos_demanda_growth", { id, organizacaoId: org, chave: "revista_rls", label: "Revista RLS", proprio: true, updatedAt: new Date() })
+  }
+  r = await comoApp(A, `SELECT id FROM tipos_demanda_growth WHERE id LIKE 'rls-tipo-%'`)
+  conferir(r.rows.length === 1 && r.rows[0].id === "rls-tipo-a", "tipos_demanda_growth: a empresa A vê só os tipos dela")
+  const tipoNaOutra = await erroComoApp(A, `INSERT INTO tipos_demanda_growth (id, "organizacaoId", chave, oculto, "updatedAt")
+                                             VALUES ('rls-tipo-x', '${B}', 'post', true, now())`)
+  conferir(tipoNaOutra !== null, "tipos_demanda_growth: a empresa A não esconde tipo na B")
+  const tipoRepetido = await erroComoApp(A, `INSERT INTO tipos_demanda_growth (id, "organizacaoId", chave, label, proprio, "updatedAt")
+                                              VALUES ('rls-tipo-y', '${A}', 'revista_rls', 'Revista rls', true, now())`)
+  conferir(tipoRepetido !== null, "tipos_demanda_growth: a empresa A não repete o mesmo nome")
+  const proprioSemNome = await erroComoApp(A, `INSERT INTO tipos_demanda_growth (id, "organizacaoId", chave, proprio, "updatedAt")
+                                                VALUES ('rls-tipo-z', '${A}', 'sem_nome', true, now())`)
+  conferir(proprioSemNome !== null, "tipos_demanda_growth: tipo próprio sempre tem nome")
+  r = await comoApp(A, `UPDATE tipos_demanda_growth SET oculto = true WHERE id IN ('rls-tipo-a', 'rls-tipo-b')`)
+  conferir(r.rowCount === 1, "tipos_demanda_growth: a empresa A esconde o dela e não alcança o da B")
 } finally {
   await c.query("ROLLBACK")
 }

@@ -22,8 +22,10 @@ import { enviarAnexos } from "@/lib/upload-documento"
 import { useRascunho } from "@/lib/use-rascunho"
 import { tituloDaIdeia, useIdeiaSocial, useMudouDesdeAbrir, valoresDaIdeia, type OrigemSocial } from "@/components/social/ideiaNoFormulario"
 import { AnexosDaIdeia } from "@/components/social/AnexosDaIdeia"
+import { tipoConteudoProprio } from "@/lib/growth-tipos"
+import { SeletorTipoGrowth, useTiposGrowth } from "./SeletorTipoGrowth"
 import {
-  TIPOS_CONTEUDO, tipoConteudoDe, campoVisivel, campoDescricaoDe, CHAVE_DESCRICAO,
+  tipoConteudoDe, campoVisivel, campoDescricaoDe, CHAVE_DESCRICAO,
   type CampoCondicional, type IconeVisual,
 } from "@/lib/growth-conteudo"
 import {
@@ -97,7 +99,12 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
   const { data: pData } = useSWR<{ produtos: Item[] }>(open ? "/api/produtos?limit=100" : null, fetcher)
   const produtos = pData?.produtos ?? []
 
+  // A lista do campo Tipo é da empresa: catálogo fixo menos o que ela escondeu,
+  // mais os tipos que ela criou (lib/growth-tipos.ts). Tipo próprio pergunta só
+  // a descrição padrão; o rodapé de arquivos é o mesmo de todos.
+  const tiposGrowth = useTiposGrowth(open)
   const tipo = tipoConteudoDe(tipoVideo)
+    ?? (tipoVideo && tiposGrowth.rotulos[tipoVideo] ? tipoConteudoProprio(tipoVideo, tiposGrowth.rotulos[tipoVideo]) : undefined)
   // A descrição deixou de ser um "Observação / Objetivo" genérico no topo: cada
   // tipo pergunta o que precisa saber, no miolo. O valor continua indo para a
   // coluna Demanda.descricao — a pergunta muda, o destino não.
@@ -372,24 +379,21 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
 
         <Secao icone={LayoutGrid} titulo="Tipo de demanda">
           <Campo label="Tipo" obrigatorio erro={errors.tipoVideo}>
-            <div className="relative">
-              <select
-                value={tipoVideo}
-                onChange={(e) => {
-                  setTipoVideo(e.target.value)
-                  // Os campos específicos mudam com o tipo, mas a descrição
-                  // sobrevive: quem escreveu o briefing e só então percebeu que
-                  // era carrossel e não post não deve perder o texto.
-                  setDetalhes((d): Record<string, string> =>
-                    d[CHAVE_DESCRICAO] ? { [CHAVE_DESCRICAO]: d[CHAVE_DESCRICAO] } : {})
-                }}
-                className={selectClass}
-              >
-                <option value="" disabled>Escolha o tipo…</option>
-                {TIPOS_CONTEUDO.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
-              </select>
-              <Seta />
-            </div>
+            <SeletorTipoGrowth
+              valor={tipoVideo}
+              erro={errors.tipoVideo}
+              dados={tiposGrowth}
+              recarregar={tiposGrowth.recarregar}
+              onChange={(key) => {
+                setTipoVideo(key)
+                limparCampo("tipoVideo")
+                // Os campos específicos mudam com o tipo, mas a descrição
+                // sobrevive: quem escreveu o briefing e só então percebeu que
+                // era carrossel e não post não deve perder o texto.
+                setDetalhes((d): Record<string, string> =>
+                  d[CHAVE_DESCRICAO] ? { [CHAVE_DESCRICAO]: d[CHAVE_DESCRICAO] } : {})
+              }}
+            />
           </Campo>
 
           <div className="grid grid-cols-2 gap-4">

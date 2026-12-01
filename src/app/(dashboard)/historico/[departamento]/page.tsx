@@ -10,7 +10,7 @@ import { fetcher } from "@/lib/fetcher"
 import { useMe } from "@/hooks/usePermissoes"
 import { FiltrosQuadro, lerPeriodo } from "@/components/kanban/FiltrosQuadro"
 import { departamentosVisiveis, lerDepartamento, NOME_DEPARTAMENTO, type Departamento } from "@/lib/painel-departamento"
-import { TIPOS_CONTEUDO } from "@/lib/growth-conteudo"
+import { useTiposGrowth } from "@/components/demandas/SeletorTipoGrowth"
 import dash from "@/components/dashboard/DashboardPreview.module.css"
 import styles from "@/components/layout/TeamSurface.module.css"
 
@@ -97,7 +97,12 @@ export default function HistoricoPage() {
   // Growth usa os tipos de conteúdo; a social mistura vídeo e arte, então o
   // rótulo procura nas duas listas e o filtro de tipo não aparece.
   const tiposVideo = dataTipos?.parametros ?? []
-  const tiposConteudo = TIPOS_CONTEUDO.map((t) => ({ valor: t.key, label: t.label }))
+  // Tipos do Growth da empresa: catálogo e os próprios, escondidos e excluídos
+  // inclusive — o histórico mostra o nome de tudo que já foi usado.
+  const { rotulos: rotulosGrowth } = useTiposGrowth()
+  const tiposConteudo = Object.entries(rotulosGrowth)
+    .map(([valor, label]) => ({ valor, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   const tipos = departamento === "growth" ? tiposConteudo : departamento === "audiovisual" ? tiposVideo : []
   const rotuloTipo = (valor: string) => [...tiposVideo, ...tiposConteudo].find((t) => t.valor === valor)?.label ?? valor
 

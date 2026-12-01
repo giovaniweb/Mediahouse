@@ -79,3 +79,9 @@ export function rotuloDoTipo(valor?: string | null): string | null {
   const chave = TIPOS_DUPLICADOS[v] ?? v
   return ROTULOS.get(chave) ?? v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())
 }
+
+/** O valor já é um tipo conhecido (vídeo, criativo ou duplicado aposentado)?
+ *  Tipo próprio de empresa não pode nascer com a chave de um deles. */
+export function tipoConhecido(valor: string): boolean {
+  return ROTULOS.has(valor) || Object.prototype.hasOwnProperty.call(TIPOS_DUPLICADOS, valor)
+}

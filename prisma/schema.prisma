@@ -2393,6 +2393,7 @@ model ProducaoManual {
 // ─── SaaS multiempresa ────────────────────────────────────────────────────────
 model Organizacao {
   preferenciasAviso PreferenciaAviso[]
+  tiposDemandaGrowth TipoDemandaGrowth[]
   lancamentosSetor LancamentoSetor[]
   materiaisVideomaker MaterialVideomaker[]
   cutflowSessoes CutflowSessao[]
@@ -2709,6 +2710,32 @@ model LinhaProjeto {
   @@unique([organizacaoId, nome])
   @@index([organizacaoId])
   @@map("linhas_projeto")
+}
+
+// Tipos de demanda do Growth por empresa (01/12/2026). O catálogo fixo fica em
+// src/lib/growth-conteudo.ts; aqui só o que a empresa mudou: um tipo do catálogo
+// que ela escondeu (proprio=false) ou um tipo que ela criou (proprio=true, só
+// nome). Excluir um tipo próprio marca `excluido` — o rótulo segue nos cards
+// antigos e o nome pode voltar sem duplicar. Ver src/lib/growth-tipos.ts.
+model TipoDemandaGrowth {
+  id            String   @id @default(cuid())
+  organizacaoId String
+  /// Chave gravada em Demanda.tipoVideo (do catálogo, ou derivada do nome).
+  chave         String
+  /// Nome do tipo próprio; nulo nas linhas que só escondem um tipo do catálogo.
+  label         String?
+  proprio       Boolean  @default(false)
+  oculto        Boolean  @default(false)
+  excluido      Boolean  @default(false)
+  criadoPorId   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, chave])
+  @@index([organizacaoId])
+  @@map("tipos_demanda_growth")
 }
 
 // Quem é a social media de cada linha. Ela vê e mexe no quadro /social só das

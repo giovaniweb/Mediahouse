@@ -14,7 +14,7 @@ describe("entregaPecaVisual", () => {
   })
 
   it("não cobra de quem entrega link, disparo ou configuração", () => {
-    for (const tipo of ["email_marketing", "landing_page", "landing_copy", "administrativo", "atualizacao_drive", "atualizacao_materiais"]) {
+    for (const tipo of ["email_marketing", "landing_page", "landing_copy", "administrativo", "atualizacao_drive", "atualizacao_materiais", "blog"]) {
       expect(entregaPecaVisual(tipo), tipo).toBe(false)
     }
   })
