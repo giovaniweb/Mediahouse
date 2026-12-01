@@ -37,11 +37,13 @@ const pessoas = { admin: `${p}-admin`, solicitante: `${p}-solic`, outro: `${p}-o
 const papelDe: Record<keyof typeof pessoas, TipoUsuario> = { admin: "admin", solicitante: "solicitante", outro: "solicitante" }
 const telSolicitante = "5541998770001", telOutro = "5541998770002", telDigitado = "5541998770099"
 const http = vi.mocked(fetch)
-// A quarta mais próxima de hoje, e não uma data fixa: a rota pública confere a
-// validade do link no banco (org_por_credencial usa now() do Postgres, que não
-// segue o relógio falso do vitest). Com data fixa, o teste vencia com o calendário.
+// Uma quarta recente (4 a 10 dias atrás), e não uma data fixa: a rota pública
+// confere a validade do link no banco (org_por_credencial usa now() do Postgres,
+// que não segue o relógio falso do vitest), então o link de 14 dias precisa
+// valer hoje. E tem de ficar no passado, quarta a sábado: os testes com relógio
+// real ordenam as saídas por createdAt e não podem pegar uma "do futuro".
 const DIA = 86400_000
-const QUARTA = (() => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); while (d.getUTCDay() !== 3) d.setTime(d.getTime() + DIA); return d })()
+const QUARTA = (() => { const d = new Date(Date.now() - 4 * DIA); d.setUTCHours(12, 0, 0, 0); while (d.getUTCDay() !== 3) d.setTime(d.getTime() - DIA); return d })()
 const QUINTA = new Date(QUARTA.getTime() + DIA), SABADO = new Date(QUARTA.getTime() + 3 * DIA)
 const isoDe = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -241,7 +243,7 @@ describe("Para Postar: o link “foi postado”", () => {
   it("link vencido ou card fora de Para Postar não confirma", async () => {
     const vencido = await card("aprovado", { postagemToken: `${p}-venc`, postagemTokenExpiraEm: new Date(QUARTA.getTime() - 1000) })
     expect((await postadoPost(`${p}-venc`, {})).status).toBe(404)
-    const fora = await card("revisao_pendente", { postagemToken: `${p}-fora`, postagemTokenExpiraEm: new Date(QUARTA.getTime() + 86400_000) })
+    const fora = await card("revisao_pendente", { postagemToken: `${p}-fora`, postagemTokenExpiraEm: new Date(QUARTA.getTime() + 30 * DIA) })
     expect((await postadoPost(`${p}-fora`, {})).status).toBe(409)
     expect((await db.demanda.findUniqueOrThrow({ where: { id: fora } })).statusInterno).toBe("revisao_pendente")
     expect((await db.demanda.findUniqueOrThrow({ where: { id: vencido } })).statusInterno).toBe("aprovado")
