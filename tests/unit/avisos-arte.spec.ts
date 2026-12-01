@@ -241,7 +241,7 @@ describe("artes dos avisos: quem recebe qual", () => {
       telefonesGestores: ["5511911110004"], telefonesSocial: [], autorTelefone: null, autorNome: "Ana", autorEhGestor: true,
     })
     expect(avisos.map(a => [a.papel, a.arte])).toEqual([
-      ["videomaker", "aprovado"], ["editor", "aprovado"], ["solicitante", null], ["gestor", "aprovado"],
+      ["videomaker", "aprovado"], ["editor", "aprovado"], ["solicitante", null],
     ])
   })
 })

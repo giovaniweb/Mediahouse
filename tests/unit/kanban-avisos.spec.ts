@@ -136,7 +136,9 @@ describe("uma pessoa, uma mensagem", () => {
 })
 
 describe("gestão sabe quando o executor mexe", () => {
-  it("executor começando o trabalho avisa o gestor", () => {
+  // 26/11/2026 (Giovani, "tudo bem enxuto"): o andamento sai do WhatsApp da
+  // gestão e fica no quadro e no resumo do fim do dia.
+  it("executor começando o trabalho não manda WhatsApp à gestão (vai para o resumo)", () => {
     const r = destinatariosDoAviso(base({
       statusNovo: "editando",
       telefonesGestores: ["5531911112222"],
@@ -144,8 +146,18 @@ describe("gestão sabe quando o executor mexe", () => {
       autorEhGestor: false,
       autorTelefone: "5531988887777",
     }))
-    const g = r.find((x) => x.papel === "gestor")
-    expect(g?.mensagem).toContain("Tatiane começou a trabalhar")
+    expect(papeis(r)).not.toContain("gestor")
+  })
+
+  it("a gestão só é chamada quando o card pede ação dela", () => {
+    const gestorRecebe = (statusNovo: string, linkAprovacao: string | null = null) =>
+      papeis(destinatariosDoAviso(base({ statusNovo, linkAprovacao, telefonesGestores: ["5531911112222"], autorEhGestor: false, autorNome: "Tatiane" }))).includes("gestor")
+    expect(gestorRecebe("videomaker_recusou")).toBe(true)
+    expect(gestorRecebe("impedimento")).toBe(true)
+    expect(gestorRecebe("revisao_pendente")).toBe(true)
+    expect(gestorRecebe("revisao_pendente", "https://nuflow.space/aprovar/x")).toBe(false)
+    for (const s of ["videomaker_aceitou", "brutos_enviados", "edicao_finalizada", "aprovado", "ajuste_solicitado", "fila_edicao", "editando", "postagem_pendente", "entregue_cliente"])
+      expect(gestorRecebe(s), s).toBe(false)
   })
 
   it("gestor movendo card não vira anúncio para os outros gestores", () => {
