@@ -120,6 +120,21 @@ export const TIPOS_CONTEUDO: TipoConteudo[] = [
     descricao("O que precisa ser atualizado", "Quais materiais, o que mudou neles e onde são usados."),
   ] },
 
+  // O artigo é texto: a entrega é o post publicado (ou o documento), não uma
+  // arte — por isso fica do lado "não entrega peça" em ENTREGA_PECA. Palavra-
+  // chave e tamanho são o que o redator precisa decidir antes da primeira linha;
+  // perguntar depois vira reescrita.
+  { key: "blog", label: "Blog", campos: [
+    descricao("Tema e objetivo do artigo", "Sobre o que é o artigo, que dúvida do leitor ele responde e o que ele deve fazer depois de ler."),
+    { key: "palavraChave", label: "Palavra-chave principal (SEO)", tipo: "text",
+      placeholder: "Ex.: depilação a laser dói" },
+    { key: "publico", label: "Público", tipo: "text",
+      placeholder: "Ex.: mulheres de 25 a 40 que pesquisam antes de agendar" },
+    { key: "tamanho", label: "Tamanho aproximado", tipo: "select",
+      opcoes: ["Curto (até 600 palavras)", "Médio (600 a 1.200 palavras)", "Longo (mais de 1.200 palavras)"] },
+    { key: "cta", label: "CTA", tipo: "text", placeholder: "Ex.: Agendar avaliação pelo WhatsApp" },
+  ] },
+
   // O carrossel perguntava "Copy pronta?" e "Precisa criar copy?" — duas perguntas
   // independentes que podiam se contradizer — e não oferecia campo nenhum para a
   // copy em si. Virou uma pergunta só, que abre o campo certo para cada resposta.
@@ -204,6 +219,9 @@ const ENTREGA_PECA: Record<string, boolean> = {
   administrativo:         false,
   atualizacao_drive:      false,
   atualizacao_materiais:  false,
+  // Blog é texto: o entregável é o artigo publicado ou o documento, revisado
+  // lendo — não há arte final a cobrar antes de "Para aprovação".
+  blog:                   false,
   // Apresentação e design saem por link do Canva ou do Drive, não por arquivo
   // subido aqui. Na base havia arte em parte deles (design 4 de 9, apresentação
   // 1 de 1), o que faria a leitura ingênua colocá-los do outro lado — mas o dado
