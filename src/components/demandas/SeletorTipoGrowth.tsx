@@ -173,9 +173,18 @@ export function SeletorTipoGrowth({ valor, onChange, erro, dados, recarregar }: 
 
   return (
     <div ref={raiz} className="relative"
-      // Só quando o foco vai para outro elemento: clicar numa opção (que não recebe
-      // foco) dá relatedTarget nulo, e o clique fora já é do pointerdown.
-      onBlur={(e) => { const alvo = e.relatedTarget as Node | null; if (aberto && alvo && !raiz.current?.contains(alvo)) fechar(false) }}>
+      // Fecha só quando o foco vai para OUTRO campo (Tab para fora). Clicar numa
+      // opção não dá foco a ela: o foco sobe para o ancestral focável mais
+      // próximo, que no modal é o próprio diálogo (tabIndex=-1). Se esse caso
+      // fechasse, a lista sumiria no mousedown e o clique nunca chegaria à
+      // opção (foi o que aconteceu em produção, 02/12). Foco num ancestral,
+      // portanto, não fecha; o clique fora de verdade é do pointerdown.
+      onBlur={(e) => {
+        const alvo = e.relatedTarget as Node | null
+        if (!aberto || !alvo || !raiz.current) return
+        if (raiz.current.contains(alvo) || alvo.contains(raiz.current)) return
+        fechar(false)
+      }}>
       <button
         ref={botao}
         type="button"
