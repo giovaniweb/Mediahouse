@@ -15,6 +15,8 @@ import { origemDaConversao } from "@/lib/ficha-do-job"
 import { contratoEfetivo, mudancaDeQuadro, quadroDoCard } from "@/lib/quadro-do-card"
 import { quadroNoBanco, selectContrato } from "@/lib/quadro-do-card-server"
 import { substituirConvites } from "@/lib/convites"
+import { telefoneCompleto } from "@/lib/whatsapp-identidade"
+import { hashTelefone } from "@/lib/whatsapp-outbox"
 
 // "Transferir para Demandas (audiovisual)" — o caminho de volta de um card que
 // caiu em Jobs por engano.
@@ -178,7 +180,7 @@ async function lerSituacao(tx: Tx, organizacaoId: string, demandaId: string) {
     select: {
       id: true, codigo: true, area: true, statusInterno: true, statusVisivel: true, prioridade: true,
       departamento: true, tipoVideo: true, videomakerId: true, finalizadaEm: true,
-      videomaker: { select: { nome: true, ...selectContrato(organizacaoId) } },
+      videomaker: { select: { nome: true, telefone: true, ...selectContrato(organizacaoId) } },
     },
   })
   if (!demanda) throw new TransferenciaInvalida("Não encontrado", 404)
@@ -277,6 +279,16 @@ export async function transferirParaDemandas(
   // videomaker" do Editar.
   const convitesCancelados = await tx.conviteVideomaker.count({ where: { demandaId, status: { in: ["pendente", "aceito"] } } })
   await substituirConvites(tx, ator.organizacaoId, demandaId, null)
+  // Os avisos da gravação já na fila para quem sai do card (a confirmação do
+  // aceite, por exemplo — chave grav:<id>:…) também saem: ele não é mais o
+  // videomaker desta gravação. Os de outras pessoas ficam.
+  const telefoneQueSai = mudanca.soltaVideomaker ? telefoneCompleto(demanda.videomaker?.telefone) : null
+  if (telefoneQueSai) {
+    await tx.saidaWhatsapp.updateMany({
+      where: { organizacaoId: ator.organizacaoId, estado: { in: ["aguardando", "falhou"] }, telefoneHash: hashTelefone(telefoneQueSai), chave: { startsWith: `grav:${demandaId}:` } },
+      data: { estado: "cancelado", pausada: false, motivo: "convite_substituido", proximaTentativa: null, revisao: { increment: 1 } },
+    })
+  }
 
   const atualizada = await tx.demanda.update({
     where: { id: demandaId, organizacaoId: ator.organizacaoId },

@@ -11,6 +11,7 @@ import { EVENTO_EDICAO } from "@/lib/status"
 import { GET, POST } from "@/app/api/jobs/[id]/transferir/route"
 import { POST as CONVERTER } from "@/app/api/jobs/[id]/converter/route"
 import { whereDoQuadro } from "@/lib/quadro-do-card-server"
+import { hashTelefone } from "@/lib/whatsapp-outbox"
 
 // Job criado por engano volta para Demandas: rota real, banco real; só a sessão é simulada.
 const p = `transf-${randomUUID().slice(0, 8)}`, org = `${p}-org`
@@ -223,6 +224,28 @@ describe("o caso VOP-26-0098: card com videomaker externo vai e volta", () => {
       departamento: "audiovisual", tipoVideo: "institucional", videomakerId: null, statusInterno: "aguardando_triagem",
     })
     expect((await db.conviteVideomaker.findUniqueOrThrow({ where: { id: c.id } })).status).toBe("substituido")
+  })
+
+  it("o aviso da gravação ainda na fila para quem sai do card é cancelado; o dos outros fica", async () => {
+    const tel = "5511987650000", outro = "5511912340000"
+    await db.videomaker.update({ where: { id: vm }, data: { telefone: tel } })
+    try {
+      const d = await job({ statusInterno: "videomaker_aceitou", videomakerId: vm })
+      const saida = (telefone: string, papel: string) => db.saidaWhatsapp.create({ data: {
+        organizacaoId: org, chave: `grav:${d.id}:confirmada:2026-12-03:${papel}:${hashTelefone(telefone).slice(0, 12)}`,
+        origem: "manual", referencia: d.id, destinatarioTipo: "teste", destinatarioId: papel, telefoneHash: hashTelefone(telefone),
+        expiraEm: new Date(Date.now() + 86400_000), conteudoExpiraEm: new Date(Date.now() + 86400_000),
+      } })
+      const doVideomaker = await saida(tel, "videomaker"), daOperacao = await saida(outro, "operacao")
+
+      expect((await transferir(d.id)).status).toBe(200)
+      expect(await quadro(d.id)).toBe("demandas")
+      expect(await db.saidaWhatsapp.findUniqueOrThrow({ where: { id: doVideomaker.id } })).toMatchObject({ estado: "cancelado", motivo: "convite_substituido" })
+      expect((await db.saidaWhatsapp.findUniqueOrThrow({ where: { id: daOperacao.id } })).estado).toBe("aguardando")
+    } finally {
+      await db.saidaWhatsapp.deleteMany({ where: { organizacaoId: org } })
+      await db.videomaker.update({ where: { id: vm }, data: { telefone: null } })
+    }
   })
 
   it("Demanda com videomaker interno: converter em gravação externa recusa, explica e não grava", async () => {
