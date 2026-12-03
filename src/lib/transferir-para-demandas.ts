@@ -10,8 +10,11 @@ import { resolverAlertas } from "@/lib/alertas"
 import { emSegundoPlano } from "@/lib/notificar"
 import { STATUS_PARA_COLUNA, EVENTO_EDICAO } from "@/lib/status"
 import { marcadorConclusao } from "@/lib/job-transicoes"
-import { AGUARDANDO_APROVACAO, DEPARTAMENTO_COBERTURA, TIPO_COBERTURA, conversaoDeFluxo, fluxoAtual } from "@/lib/job-fase"
+import { AGUARDANDO_APROVACAO, DEPARTAMENTO_COBERTURA, TIPO_COBERTURA, ehSolicitacaoDeCobertura } from "@/lib/job-fase"
 import { origemDaConversao } from "@/lib/ficha-do-job"
+import { contratoEfetivo, mudancaDeQuadro, quadroDoCard } from "@/lib/quadro-do-card"
+import { quadroNoBanco, selectContrato } from "@/lib/quadro-do-card-server"
+import { substituirConvites } from "@/lib/convites"
 
 // "Transferir para Demandas (audiovisual)" — o caminho de volta de um card que
 // caiu em Jobs por engano.
@@ -34,6 +37,23 @@ import { origemDaConversao } from "@/lib/ficha-do-job"
 //   5. grava histórico E auditoria na mesma transação da troca.
 //
 // Nenhuma coluna nova: a classificação, os convites e os custos já existem.
+//
+// 03/12/2026 — UMA regra para "em que quadro está" (lib/quadro-do-card.ts).
+// Antes, "já é Demanda" era lido só pela marca de cobertura, e o quadro olha
+// primeiro o videomaker: um card de reels com videomaker EXTERNO mora em
+// Gravações Externas, mas aqui "já estava em Demandas" — a tela dizia sucesso e
+// o card ficava (VOP-26-0098). Agora:
+//   - "já está" e "o que muda" vêm de quadroDoCard / mudancaDeQuadro;
+//   - o videomaker externo SAI do card: é ele que o põe em Gravações Externas.
+//     Os convites dele (pendentes e aceitos) viram `substituido` e as mensagens
+//     ainda na fila saem, como no "tirar o videomaker" (substituirConvites); o
+//     espelho automático é revogado pelo gatilho do banco. O editor fica;
+//   - videomaker escalado e convite aceito deixam de impedir (a tela avisa
+//     quem sai). Custo lançado continua impedindo: há conta a pagar;
+//   - a etapa vale até a captação AGENDADA (antes de alguém gravar): o card
+//     volta ao início do quadro de Demandas. Depois da captação, impede;
+//   - depois de gravar, confere no banco, com a consulta dos quadros, que o
+//     card está em Demandas. Se não estiver, desfaz tudo e responde erro.
 
 type Tx = Prisma.TransactionClient
 
@@ -50,7 +70,7 @@ export class TransferenciaInvalida extends Error {
 }
 
 export type Impedimento = {
-  codigo: "videomaker_escalado" | "convite_aceito" | "custo_lancado" | "etapa_avancada"
+  codigo: "custo_lancado" | "etapa_avancada" | "outra_empresa"
   mensagem: string
 }
 
@@ -58,16 +78,19 @@ export type Impedimento = {
 const NO_PORTAO: StatusInterno[] = ["pedido_criado", ...AGUARDANDO_APROVACAO]
 
 /**
- * Aprovado, mas antes de alguém de fora começar a captar: triagem, urgência,
- * planejamento e a escala do videomaker (convite enviado ou recusado). É aqui
- * que o card errado costuma ser notado.
+ * Aprovado, mas antes de alguém de fora gravar: triagem, urgência,
+ * planejamento, a escala do videomaker (convite enviado, aceito ou recusado) e
+ * a captação agendada. É aqui que o card errado costuma ser notado. O
+ * videomaker sai junto, então a etapa dele não tem o que dizer em Demandas.
  */
 const ANTES_DA_CAPTACAO: StatusInterno[] = [
   "aguardando_triagem",
   "urgencia_aprovada",
   "planejamento",
   "videomaker_notificado",
+  "videomaker_aceitou",
   "videomaker_recusou",
+  "captacao_agendada",
 ]
 
 /**
@@ -96,23 +119,10 @@ export function impedimentosDaTransferencia(
     statusInterno: StatusInterno
     statusVisivel?: string | null
     prioridade?: Prioridade | string | null
-    videomakerId?: string | null
   },
-  c: { convitesAceitos: number; custos: number }
+  c: { custos: number }
 ): Impedimento[] {
   const lista: Impedimento[] = []
-  if (d.videomakerId) {
-    lista.push({
-      codigo: "videomaker_escalado",
-      mensagem: "Há videomaker escalado nesta gravação. Tire o videomaker antes de transferir.",
-    })
-  }
-  if (c.convitesAceitos > 0) {
-    lista.push({
-      codigo: "convite_aceito",
-      mensagem: "Um videomaker já aceitou o convite desta gravação.",
-    })
-  }
   if (c.custos > 0) {
     lista.push({
       codigo: "custo_lancado",
@@ -122,7 +132,7 @@ export function impedimentosDaTransferencia(
   if (statusAoTransferir(d) === null) {
     lista.push({
       codigo: "etapa_avancada",
-      mensagem: "Esta gravação já passou da escala do videomaker. A transferência só vale até essa etapa.",
+      mensagem: "Esta gravação já foi captada. A transferência só vale até a captação agendada.",
     })
   }
   return lista
@@ -136,6 +146,12 @@ export type AvaliacaoDaTransferencia = {
   statusDestino: StatusInterno | null
   /** Como o card foi pedido antes de virar Job, quando o histórico sabe. */
   origem: { departamento: string; tipoVideo: string } | null
+  /** O videomaker que sai do card ao transferir (é ele que o põe em Gravações Externas). */
+  videomakerQueSai: string | null
+  /** Convites aceitos que deixam de valer. */
+  convitesAceitos: number
+  /** O card tem a marca de cobertura: o tipo de vídeo precisa ser escolhido de novo. */
+  trocaTipo: boolean
 }
 
 /**
@@ -162,9 +178,17 @@ async function lerSituacao(tx: Tx, organizacaoId: string, demandaId: string) {
     select: {
       id: true, codigo: true, area: true, statusInterno: true, statusVisivel: true, prioridade: true,
       departamento: true, tipoVideo: true, videomakerId: true, finalizadaEm: true,
+      videomaker: { select: { nome: true, ...selectContrato(organizacaoId) } },
     },
   })
   if (!demanda) throw new TransferenciaInvalida("Não encontrado", 404)
+  // O card como o quadro o enxerga: a mesma entrada de quadroDoCard que o detalhe usa.
+  const card = {
+    tipoVideo: demanda.tipoVideo,
+    departamento: demanda.departamento,
+    videomakerId: demanda.videomakerId,
+    contratoVideomaker: contratoEfetivo(demanda.videomaker?.vinculos[0]?.tipoContrato, demanda.videomaker?.tipoContrato),
+  }
   const agora = new Date()
   const [convitesAceitos, convitesPendentes, custos, origem] = await Promise.all([
     tx.conviteVideomaker.count({ where: { demandaId, status: "aceito" } }),
@@ -172,13 +196,13 @@ async function lerSituacao(tx: Tx, organizacaoId: string, demandaId: string) {
     tx.custoVideomaker.count({ where: { demandaId, organizacaoId } }),
     origemDoCard(tx, demandaId),
   ])
-  return { demanda, convitesAceitos, convitesPendentes, custos, origem }
+  return { demanda, card, convitesAceitos, convitesPendentes, custos, origem }
 }
 
 /** Prévia para a tela: o que vai acontecer, ou o que impede. Não grava nada. */
 export async function avaliarTransferencia(tx: Tx, organizacaoId: string, demandaId: string): Promise<AvaliacaoDaTransferencia> {
   const s = await lerSituacao(tx, organizacaoId, demandaId)
-  const jaEstava = fluxoAtual(s.demanda) === "demanda"
+  const jaEstava = quadroDoCard(s.card) === "demandas"
   return {
     jaEstava,
     impedimentos: jaEstava ? [] : impedimentosDaTransferencia(s.demanda, s),
@@ -186,6 +210,9 @@ export async function avaliarTransferencia(tx: Tx, organizacaoId: string, demand
     statusAtual: s.demanda.statusInterno,
     statusDestino: statusAoTransferir(s.demanda),
     origem: s.origem,
+    videomakerQueSai: jaEstava ? null : s.demanda.videomaker?.nome ?? null,
+    convitesAceitos: s.convitesAceitos,
+    trocaTipo: ehSolicitacaoDeCobertura(s.card),
   }
 }
 
@@ -196,6 +223,8 @@ export type ResultadoDaTransferencia = {
   departamento: string | null
   tipoVideo: string | null
   convitesCancelados: number
+  /** O videomaker que saiu do card, quando havia um. */
+  videomakerRemovido: string | null
 }
 
 /**
@@ -214,52 +243,66 @@ export async function transferirParaDemandas(
   opcoes: { tipoVideo?: string | null } = {}
 ): Promise<ResultadoDaTransferencia> {
   await tx.$queryRaw`SELECT id FROM demandas WHERE id=${demandaId} AND "organizacaoId"=${ator.organizacaoId} FOR UPDATE`
-  const { demanda, convitesAceitos, custos, origem } = await lerSituacao(tx, ator.organizacaoId, demandaId)
-
-  // Já é Demanda: sucesso sem gravar (clique duplo, duas abas). Converter duas
-  // vezes não pode fazer efeito duas vezes.
-  if (fluxoAtual(demanda) === "demanda") {
-    return {
-      jaEstava: true, statusInterno: demanda.statusInterno, statusVisivel: demanda.statusVisivel,
-      departamento: demanda.departamento, tipoVideo: demanda.tipoVideo, convitesCancelados: 0,
-    }
-  }
-
-  const impedimentos = impedimentosDaTransferencia(demanda, { convitesAceitos, custos })
-  if (impedimentos.length > 0) {
-    throw new TransferenciaInvalida(impedimentos.map((i) => i.mensagem).join(" "), 409, { impedimentos })
-  }
+  const { demanda, card, custos, origem } = await lerSituacao(tx, ator.organizacaoId, demandaId)
 
   // Escolher "cobertura" como tipo de destino não faz sentido: cai no de antes
   // do Job, ou no neutro. O departamento volta ao de antes quando o histórico sabe.
   const tipoVideo = (opcoes.tipoVideo === TIPO_COBERTURA ? null : opcoes.tipoVideo) || origem?.tipoVideo
-  const mudanca = conversaoDeFluxo(demanda, "demanda", { departamento: origem?.departamento ?? null, tipoVideo })!
+  const mudanca = mudancaDeQuadro(card, "demandas", { departamento: origem?.departamento ?? null, tipoVideo })
+
+  // Já é Demanda PELA REGRA DO QUADRO: sucesso sem gravar (clique duplo, duas
+  // abas). Converter duas vezes não pode fazer efeito duas vezes.
+  if (mudanca.tipo === "ja_esta") {
+    return {
+      jaEstava: true, statusInterno: demanda.statusInterno, statusVisivel: demanda.statusVisivel,
+      departamento: demanda.departamento, tipoVideo: demanda.tipoVideo, convitesCancelados: 0, videomakerRemovido: null,
+    }
+  }
+  if (mudanca.tipo === "impossivel") {
+    throw new TransferenciaInvalida(mudanca.motivo, 409, { impedimentos: [{ codigo: "outra_empresa", mensagem: mudanca.motivo }] })
+  }
+
+  const impedimentos = impedimentosDaTransferencia(demanda, { custos })
+  if (impedimentos.length > 0) {
+    throw new TransferenciaInvalida(impedimentos.map((i) => i.mensagem).join(" "), 409, { impedimentos })
+  }
+
   const statusNovo = statusAoTransferir(demanda)!
   const statusVisivelNovo = STATUS_PARA_COLUNA[statusNovo]
   const mudouStatus = statusNovo !== demanda.statusInterno
 
-  const cancelados = await tx.conviteVideomaker.updateMany({
-    where: { demandaId, status: "pendente" },
-    // "expirado" e não um estado novo: é o que a página pública do convite já
-    // sabe explicar ao videomaker ("fale com a equipe").
-    data: { status: "expirado", respondidoEm: new Date() },
-  })
+  // Os convites deixam de valer: os pendentes (ninguém aceita um card que saiu
+  // da fila dele) e, com o videomaker saindo, os aceitos. A mensagem do convite
+  // e o aviso de mudança ainda na fila saem junto. É o mesmo "tirar o
+  // videomaker" do Editar.
+  const convitesCancelados = await tx.conviteVideomaker.count({ where: { demandaId, status: { in: ["pendente", "aceito"] } } })
+  await substituirConvites(tx, ator.organizacaoId, demandaId, null)
 
   const atualizada = await tx.demanda.update({
     where: { id: demandaId, organizacaoId: ator.organizacaoId },
     data: {
-      ...mudanca,
+      departamento: mudanca.departamento,
+      tipoVideo: mudanca.tipoVideo,
+      ...(mudanca.soltaVideomaker ? { videomakerId: null } : {}),
       statusInterno: statusNovo,
       statusVisivel: statusVisivelNovo,
       ...marcadorConclusao(demanda, statusVisivelNovo),
     },
   })
 
+  // A garantia: o card está em Demandas pela MESMA consulta que monta os
+  // quadros. Se não estiver, a transação inteira desfaz.
+  if ((await quadroNoBanco(tx, ator.organizacaoId, demandaId)) !== "demandas") {
+    throw new TransferenciaInvalida("O card não saiu de Gravações Externas. Nada foi gravado; avise o suporte.", 500)
+  }
+
+  const videomakerRemovido = mudanca.soltaVideomaker ? demanda.videomaker?.nome ?? "o videomaker" : null
   const de = `${demanda.departamento ?? "—"} / ${demanda.tipoVideo ?? "—"}`
   const partes = [`Transferido de Gravações Externas para Demandas (audiovisual) — antes: ${de}`]
-  if (origem) partes.push(`voltou como foi pedido (${mudanca.departamento} / ${mudanca.tipoVideo})`)
+  if (origem && ehSolicitacaoDeCobertura(card)) partes.push(`voltou como foi pedido (${mudanca.departamento} / ${mudanca.tipoVideo})`)
+  if (videomakerRemovido) partes.push(`${videomakerRemovido} saiu do card`)
   if (mudouStatus) partes.push(`voltou ao início do quadro de Demandas`)
-  if (cancelados.count > 0) partes.push(`${cancelados.count} convite(s) pendente(s) cancelado(s)`)
+  if (convitesCancelados > 0) partes.push(`${convitesCancelados} convite(s) cancelado(s)`)
 
   await tx.historicoStatus.create({
     data: {
@@ -279,8 +322,8 @@ export async function transferirParaDemandas(
     recurso: "demanda",
     recursoId: demandaId,
     correlationId: randomUUID(),
-    antes: { campos: ["departamento", "tipoVideo", "status"] },
-    depois: { operacao: "editar", alterados: cancelados.count },
+    antes: { campos: ["departamento", "tipoVideo", "status", ...(videomakerRemovido ? ["videomakerId"] : [])] },
+    depois: { operacao: "editar", alterados: convitesCancelados },
   })
 
   return {
@@ -289,7 +332,8 @@ export async function transferirParaDemandas(
     statusVisivel: atualizada.statusVisivel,
     departamento: atualizada.departamento,
     tipoVideo: atualizada.tipoVideo,
-    convitesCancelados: cancelados.count,
+    convitesCancelados,
+    videomakerRemovido,
   }
 }
 

@@ -4,7 +4,10 @@ import { prisma } from "@/lib/prisma"
 import { requireDemandaOrg } from "@/lib/org"
 import { permissoesEfetivas } from "@/lib/permissoes-server"
 import { EVENTO_EDICAO } from "@/lib/status"
-import { conversaoDeFluxo, descricaoDaConversao, fluxoAtual, type FluxoDoRegistro } from "@/lib/job-fase"
+import { comOrg } from "@/lib/org-contexto"
+import { descricaoDaConversao, type FluxoDoRegistro } from "@/lib/job-fase"
+import { contratoEfetivo, mudancaDeQuadro } from "@/lib/quadro-do-card"
+import { quadroNoBanco, selectContrato } from "@/lib/quadro-do-card-server"
 import { responderTransferencia } from "@/lib/transferir-para-demandas"
 
 // POST /api/jobs/[id]/converter — move o registro entre o fluxo de Demandas e o
@@ -18,6 +21,12 @@ import { responderTransferencia } from "@/lib/transferir-para-demandas"
 // Por que aqui e não em /api/demandas: a rota decide de que fluxo o registro é,
 // e isso é regra do módulo de Jobs. O módulo de Demandas segue sem saber que
 // esta conversão existe.
+//
+// 03/12/2026: "já está" e "o que muda" vêm da regra do quadro
+// (lib/quadro-do-card.ts, mudancaDeQuadro), a mesma que monta os quadros. Antes
+// era só a marca de cobertura, e um card com videomaker podia ouvir "já estava"
+// sem estar. Depois de gravar, a rota confere no banco que o card está em
+// Gravações Externas; se não estiver, desfaz e responde erro.
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -43,9 +52,12 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const [vinculo, demanda] = await Promise.all([
     permissoesEfetivas(session.user.id, organizacaoId),
-    prisma.demanda.findUnique({
-      where: { id },
-      select: { id: true, area: true, statusInterno: true, departamento: true, tipoVideo: true },
+    prisma.demanda.findFirst({
+      where: { id, organizacaoId },
+      select: {
+        id: true, area: true, statusInterno: true, departamento: true, tipoVideo: true, videomakerId: true,
+        videomaker: { select: selectContrato(organizacaoId) },
+      },
     }),
   ])
 
@@ -66,31 +78,40 @@ export async function POST(req: NextRequest, { params }: Params) {
   // Cobertura é operação audiovisual. Uma peça de Growth (area=design) tem
   // outro quadro e outro time — mandá-la para Jobs a faria sumir do lugar onde
   // é acompanhada.
-  if (para === "job" && demanda.area !== "audiovisual") {
+  if (demanda.area !== "audiovisual") {
     return NextResponse.json(
       { error: "Só demandas de audiovisual podem virar gravação externa. Esta é de Growth/design." },
       { status: 400 }
     )
   }
 
-  const mudanca = conversaoDeFluxo(demanda, para, {
-    departamento: body.departamento,
-    tipoVideo: body.tipoVideo,
-  })
-
-  // Já estava no fluxo pedido: responde sucesso sem gravar nem duplicar
-  // histórico (§53). Converter duas vezes não pode fazer efeito duas vezes.
-  if (!mudanca) {
-    return NextResponse.json({ fluxo: fluxoAtual(demanda), jaEstava: true })
+  const card = {
+    tipoVideo: demanda.tipoVideo,
+    departamento: demanda.departamento,
+    videomakerId: demanda.videomakerId,
+    contratoVideomaker: contratoEfetivo(demanda.videomaker?.vinculos[0]?.tipoContrato, demanda.videomaker?.tipoContrato),
   }
+  const mudanca = mudancaDeQuadro(card, "jobs")
+
+  // Já está em Gravações Externas PELA REGRA DO QUADRO: sucesso sem gravar nem
+  // duplicar histórico (§53). Converter duas vezes não pode fazer efeito duas vezes.
+  if (mudanca.tipo === "ja_esta") return NextResponse.json({ fluxo: "job", jaEstava: true })
+  if (mudanca.tipo === "impossivel") return NextResponse.json({ error: mudanca.motivo }, { status: 409 })
 
   const anterior = { departamento: demanda.departamento, tipoVideo: demanda.tipoVideo }
 
   // Update + histórico na mesma transação: um registro reclassificado sem
-  // rastro é exatamente o que o §27 proíbe.
-  const [atualizada] = await prisma.$transaction([
-    prisma.demanda.update({ where: { id }, data: mudanca }),
-    prisma.historicoStatus.create({
+  // rastro é exatamente o que o §27 proíbe. A linha é travada para a conferência
+  // final valer contra uma escala de videomaker no mesmo instante.
+  const r = await comOrg(organizacaoId, () => prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM demandas WHERE id=${id} AND "organizacaoId"=${organizacaoId} FOR UPDATE`
+    const atualizada = await tx.demanda.update({
+      where: { id, organizacaoId },
+      data: { departamento: mudanca.departamento, tipoVideo: mudanca.tipoVideo },
+    })
+    // A garantia: está em Gravações Externas pela consulta que monta os quadros.
+    if ((await quadroNoBanco(tx, organizacaoId, id)) !== "jobs") throw new NaoMudouDeQuadro()
+    await tx.historicoStatus.create({
       data: {
         demandaId: id,
         // O status não muda: converter é trocar de esteira, não de etapa.
@@ -102,15 +123,24 @@ export async function POST(req: NextRequest, { params }: Params) {
         usuarioId: session.user.id,
         origem: "manual",
         // Guarda de onde veio — é a única coisa que a troca apaga.
-        observacao: descricaoDaConversao(anterior, para),
+        observacao: descricaoDaConversao(anterior, "job"),
       },
-    }),
-  ])
+    })
+    return atualizada
+  })).catch((e) => {
+    if (e instanceof NaoMudouDeQuadro) return null
+    throw e
+  })
+  if (!r) {
+    return NextResponse.json({ error: "O card não foi para Gravações Externas. Nada foi gravado; avise o suporte." }, { status: 500 })
+  }
 
   return NextResponse.json({
-    fluxo: fluxoAtual(atualizada),
+    fluxo: "job",
     jaEstava: false,
-    departamento: atualizada.departamento,
-    tipoVideo: atualizada.tipoVideo,
+    departamento: r.departamento,
+    tipoVideo: r.tipoVideo,
   })
 }
+
+class NaoMudouDeQuadro extends Error {}
