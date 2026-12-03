@@ -40,3 +40,15 @@ export function selectContrato(organizacaoId: string) {
     vinculos: { where: { organizacaoId }, select: { tipoContrato: true }, take: 1 },
   } satisfies Prisma.VideomakerSelect
 }
+
+type DbComDemanda = { demanda: { count: (args: { where: Prisma.DemandaWhereInput }) => Promise<number> } }
+
+/**
+ * Em que quadro o card está AGORA, pela mesma consulta que os quadros usam.
+ * A troca de quadro confere com isto depois de gravar: se o card não estiver
+ * no destino, a transação desfaz — sucesso sem o card mudar de quadro não existe.
+ */
+export async function quadroNoBanco(db: DbComDemanda, organizacaoId: string, demandaId: string): Promise<QuadroDoCard> {
+  const n = await db.demanda.count({ where: { AND: [{ id: demandaId, organizacaoId }, whereDoQuadro("jobs", organizacaoId)] } })
+  return n > 0 ? "jobs" : "demandas"
+}

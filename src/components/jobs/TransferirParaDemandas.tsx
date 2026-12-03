@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import useSWR from "swr"
+import useSWR, { useSWRConfig } from "swr"
 import { toast } from "sonner"
 import { fetcher } from "@/lib/fetcher"
 
@@ -32,6 +32,9 @@ type Previa = {
   statusAtual: string
   statusDestino: string | null
   origem: { departamento: string; tipoVideo: string } | null
+  videomakerQueSai: string | null
+  convitesAceitos: number
+  trocaTipo: boolean
 }
 
 const DESTINO_LABEL: Record<string, string> = {
@@ -50,6 +53,7 @@ export function TransferirParaDemandas({ jobId, codigo, aberto, onFechar }: {
   onFechar: () => void
 }) {
   const router = useRouter()
+  const { mutate: globalMutate } = useSWRConfig()
   // null = ainda não escolhido: vale o tipo de antes do Job, ou "Outro".
   const [tipoEscolhido, setTipoEscolhido] = useState<string | null>(null)
   const [transferindo, setTransferindo] = useState(false)
@@ -99,6 +103,8 @@ export function TransferirParaDemandas({ jobId, codigo, aberto, onFechar }: {
         throw new Error(json.error ?? "Não foi possível transferir")
       }
       toast.success(json.jaEstava ? "Já estava em Demandas." : `${codigo} foi para o quadro de Demandas.`)
+      // O quadro em cache ainda mostraria o card em Gravações Externas.
+      void globalMutate((k) => typeof k === "string" && k.startsWith("/api/demandas"))
       // O registro deixou de ser Job; ficar nesta tela mostraria um Job que não existe mais.
       router.push(`/demandas/${jobId}`)
     } catch (e) {
@@ -159,6 +165,12 @@ export function TransferirParaDemandas({ jobId, codigo, aberto, onFechar }: {
               </div>
             )}
           </dl>
+          {previa.videomakerQueSai && (
+            <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+              {previa.videomakerQueSai} sai do card: é o videomaker externo que deixa o card em Gravações
+              Externas.{previa.convitesAceitos > 0 ? " O convite que ele aceitou deixa de valer." : ""} O editor continua.
+            </p>
+          )}
           {previa.convitesPendentes > 0 && (
             <p className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
               {previa.convitesPendentes === 1
@@ -167,7 +179,7 @@ export function TransferirParaDemandas({ jobId, codigo, aberto, onFechar }: {
             </p>
           )}
 
-          <label className="block">
+          {previa.trocaTipo && <label className="block">
             <span className="block text-[11px] uppercase tracking-wide text-zinc-500 mb-1">Tipo de vídeo</span>
             <select
               value={tipoVideo}
@@ -183,7 +195,7 @@ export function TransferirParaDemandas({ jobId, codigo, aberto, onFechar }: {
             <span className="block text-[11px] text-zinc-600 mt-1">
               O tipo de cobertura sai junto. Dá para trocar depois, na demanda.
             </span>
-          </label>
+          </label>}
         </>
       )}
 
