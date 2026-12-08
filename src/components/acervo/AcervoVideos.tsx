@@ -144,7 +144,7 @@ export function AcervoVideos({ publico }: { publico?: string } = {}) {
           <option value="relevancia">Mais relevantes</option>
           <option value="recentes">Mais novos</option>
           <option value="duracao">Mais longos</option>
-          <option value="nome">Nome (A–Z)</option>
+          <option value="nome">Título (A–Z)</option>
         </select>
         {filtrando && <button type="button" onClick={limpar} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm text-purple-300 hover:text-purple-200"><X className="h-4 w-4" aria-hidden="true" />Limpar</button>}
         {estado.tipo === "pronto" && <span role="status" className="ml-auto text-sm tabular-nums text-zinc-400">{resultados.length.toLocaleString("pt-BR")} {resultados.length === 1 ? "vídeo" : "vídeos"}</span>}
@@ -192,10 +192,9 @@ function Cartao({ r, termos, miniatura }: { r: Resultado; termos: Grupo[]; minia
   const vertical = v.formato === "Vertical"
   const ver = linkParaVer(v.driveId)
   const baixar = linkParaBaixar(v.driveId)
-  const nome = v.nome.replace(/\.[a-z0-9]{2,4}$/i, "")
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 transition-colors hover:border-zinc-700">
-      <a href={ver ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${nome} no Drive`} className="relative block aspect-[16/10] overflow-hidden bg-zinc-800">
+      <a href={ver ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${v.titulo} no Drive`} className="relative block aspect-[16/10] overflow-hidden bg-zinc-800">
         {/* URL assinada do storage: o otimizador de imagem do Next só gastaria a Vercel. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {miniatura && vertical && <img src={miniatura} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl brightness-75" />}
@@ -209,7 +208,11 @@ function Cartao({ r, termos, miniatura }: { r: Resultado; termos: Grupo[]; minia
         {v.duracao > 0 && <span className="absolute bottom-2 right-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white backdrop-blur-sm">{duracaoLegivel(v.duracao)}</span>}
       </a>
       <div className="flex flex-1 flex-col gap-2 p-3 sm:p-3.5">
-        <h2 title={nome} className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-zinc-100 sm:text-sm"><Realce texto={nome} termos={termos} /></h2>
+        <div className="min-w-0 space-y-1">
+          <h2 title={v.sinopse || v.titulo} className="line-clamp-2 break-words text-[13px] font-semibold leading-snug text-zinc-100 sm:text-sm"><Realce texto={v.titulo} termos={termos} /></h2>
+          {v.sinopse && !r.trechos.length && <p className="line-clamp-2 text-[13px] leading-snug text-zinc-400"><Realce texto={v.sinopse} termos={termos} /></p>}
+          <p title={v.nome} className="truncate text-[11px] text-zinc-500 opacity-80">{v.nome}</p>
+        </div>
         <div className="flex flex-wrap gap-1.5 text-xs">
           <span className="rounded-full border border-purple-400/30 bg-purple-500/10 px-2 py-0.5 font-medium text-purple-200">{v.equipamento}</span>
           {v.ano && <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-zinc-400">{v.ano}</span>}
