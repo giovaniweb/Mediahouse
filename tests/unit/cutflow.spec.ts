@@ -385,7 +385,10 @@ describe("enviar para aprovação pelo plugin, desligado sem o Drive", () => {
     const valido = L.assinarEnvio({ demandaId: "d-1", fileId: "f-1", pastaId: null, tamanho: 5000, nome: "a.mp4", sessaoId: "s-1" })
     expect(L.lerEnvio(valido)).toMatchObject({ demandaId: "d-1", sessaoId: "s-1", tamanho: 5000 })
     const [b64, ass] = valido.split(".")
-    expect(L.lerEnvio(`${b64}.x${ass.slice(1)}`)).toBeNull()
+    // Troca o 1º caractere por um DIFERENTE: com "x" fixo, a assinatura que já
+    // começava com "x" ficava igual e o teste falhava ao acaso (1 em 64).
+    const outro = ass[0] === "x" ? "y" : "x"
+    expect(L.lerEnvio(`${b64}.${outro}${ass.slice(1)}`)).toBeNull()
     expect(L.lerEnvio(L.assinarEnvio({ demandaId: "d-1", fileId: "f-1", pastaId: null, tamanho: 1, nome: "a", sessaoId: "s-1" }, Date.now() - L.VALIDADE_ENVIO_MS - 1))).toBeNull()
   })
 })
