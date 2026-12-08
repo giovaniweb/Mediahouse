@@ -3,9 +3,10 @@
 // responde a cada tecla sem chamar o servidor (nem a Vercel).
 //
 // Portada do protótipo estático de 08/12/2026 (~/Movies/NuFlow_pagina), que o
-// Giovani testou: mesma normalização dos nomes de equipamento, termos entre
-// aspas, tolerância de um termo a menos com 3 ou mais, e o trecho da fala com
-// o minuto.
+// Giovani testou: mesma normalização dos nomes de equipamento, frase entre
+// aspas, grupos com radical e sinônimos pesados pela raridade (regra de
+// 08/12/2026) e o trecho da fala com o minuto.
+import { SINONIMOS } from "@/lib/acervo-sinonimos"
 
 /** Um vídeo como vem do índice publicado (ver scripts/acervo/publicar-acervo.mjs). */
 export type VideoDoAcervo = {
@@ -75,18 +76,39 @@ export function normalizar(texto: string): string {
 const PALAVRAS_VAZIAS = new Set("a o e de da do das dos na no nas nos em um uma que com para por pra the".split(" "))
 
 /**
- * Termos da busca. "Entre aspas" vira um termo só, e as palavras vazias saem.
- * O trecho sem aspas é normalizado inteiro antes de partir em palavras, para
- * "hi pro" virar "hipro" (partindo antes, sobrariam "hi" e "pro" soltos).
+ * Radical da palavra: com 7 letras ou mais perde as 3 últimas (no mínimo 5
+ * ficam), para "aplicação" achar "aplicar"/"aplicamos"; plural perde o "s".
+ * Frase (entre aspas) fica como está.
  */
-export function termosDaBusca(q: string): string[] {
-  const r: string[] = []
+export function radical(t: string): string {
+  if (t.includes(" ")) return t
+  if (t.length >= 7) return t.slice(0, Math.max(5, t.length - 3))
+  if (t.length > 4 && t.endsWith("s")) return t.slice(0, -1)
+  return t
+}
+
+/** Um termo da busca: basta UMA das formas aparecer (radical + sinônimos). */
+export type Grupo = string[]
+
+/**
+ * Grupos da busca (regra de 08/12/2026, a anterior era exigente demais). Cada
+ * palavra vira um grupo com o radical e os sinônimos de acervo-sinonimos.ts;
+ * "entre aspas" vira uma frase exata. Palavras vazias saem. O trecho sem aspas
+ * é normalizado inteiro antes de partir, para "hi pro" virar "hipro".
+ */
+export function termosDaBusca(q: string): Grupo[] {
+  const r: Grupo[] = []
   for (const m of q.matchAll(/"([^"]+)"|([^"]+)/g)) {
     if (m[1] !== undefined) {
       const n = normalizar(m[1])
-      if (n) r.push(n)
-    } else {
-      for (const p of normalizar(m[2]).split(" ")) if (p && !PALAVRAS_VAZIAS.has(p)) r.push(p)
+      if (n) r.push([n])
+      continue
+    }
+    for (const n of normalizar(m[2]).split(" ")) {
+      if (!n || PALAVRAS_VAZIAS.has(n)) continue
+      const rd = radical(n)
+      const chave = Object.keys(SINONIMOS).find((k) => k === n || radical(k) === rd)
+      r.push([...new Set([rd, ...(chave ? [chave, ...SINONIMOS[chave]] : [])])])
     }
   }
   return r
@@ -100,6 +122,8 @@ export function termosDaBusca(q: string): string[] {
 export function contem(normalizado: string, termo: string): boolean {
   return termo.length <= 4 ? (" " + normalizado + " ").includes(" " + termo + " ") : (" " + normalizado).includes(" " + termo)
 }
+
+const temGrupo = (normalizado: string, g: Grupo) => g.some((t) => contem(normalizado, t))
 
 export type Ordem = "relevancia" | "recentes" | "duracao" | "nome"
 export type Filtros = { formato?: string; equipamento?: string; ano?: string }
@@ -124,10 +148,18 @@ export type Resultado = {
 const anoNumerico = (ano: string) => (/^\d{4}$/.test(ano) ? Number(ano) : 0)
 
 export function buscarNoAcervo(lista: Preparado[], q: string, filtros: Filtros, ordem: Ordem): Resultado[] {
-  const termos = termosDaBusca(q)
-  // Com 3 termos ou mais, um pode faltar: quem busca "unyque pro flacidez braço"
-  // quer ver o vídeo que fala de flacidez no braço sem dizer "pro".
-  const minimo = termos.length >= 3 ? termos.length - 1 : termos.length
+  const grupos = termosDaBusca(q)
+  // Peso de cada grupo pela raridade no acervo inteiro: em "aplicação no braço",
+  // "braço" (raro) pesa mais que "aplicação" (comum). O vídeo entra se cobrir
+  // 60% do peso: todo vídeo de braço aparece, e os que também falam de
+  // aplicação vêm primeiro.
+  const pesos = grupos.map((g) => {
+    let df = 0
+    for (const p of lista) if (temGrupo(p.tudo, g)) df++
+    return Math.log((lista.length + 1) / (df + 1)) + 0.05
+  })
+  const total = pesos.reduce((a, b) => a + b, 0)
+  const somaDosPesos = (texto: string) => grupos.reduce((a, g, j) => a + (temGrupo(texto, g) ? pesos[j] : 0), 0)
   const achados: { p: Preparado; pontos: number; trechos: [number, number][] }[] = []
   for (const p of lista) {
     const v = p.v
@@ -136,20 +168,20 @@ export function buscarNoAcervo(lista: Preparado[], q: string, filtros: Filtros, 
     if (filtros.equipamento && v.equipamento !== filtros.equipamento) continue
     let pontos = 0
     let trechos: [number, number][] = []
-    if (termos.length) {
-      const bateram = termos.filter((t) => contem(p.tudo, t)).length
-      if (bateram < minimo) continue
+    if (grupos.length) {
+      const coberto = somaDosPesos(p.tudo)
+      if (coberto < 0.6 * total) continue
       p.nf.forEach((n, i) => {
-        const k = termos.filter((t) => contem(n, t)).length
+        const k = somaDosPesos(n)
         if (k) trechos.push([k, i])
       })
       trechos.sort((a, b) => b[0] - a[0] || a[1] - b[1])
-      pontos = bateram * 1000 + trechos.reduce((s, a) => s + a[0], 0) + (termos.some((t) => contem(p.nn, t)) ? 500 : 0)
+      pontos = Math.round(coberto * 1000) + trechos.reduce((s, a) => s + a[0], 0) + (grupos.some((g) => temGrupo(p.nn, g)) ? 500 : 0)
       trechos = trechos.slice(0, 2).sort((a, b) => a[1] - b[1])
     }
     achados.push({ p, pontos, trechos })
   }
-  if (ordem === "relevancia" && termos.length) achados.sort((a, b) => b.pontos - a.pontos)
+  if (ordem === "relevancia" && grupos.length) achados.sort((a, b) => b.pontos - a.pontos)
   else if (ordem === "recentes" || ordem === "relevancia") achados.sort((a, b) => anoNumerico(b.p.v.ano) - anoNumerico(a.p.v.ano) || a.p.i - b.p.i)
   else if (ordem === "duracao") achados.sort((a, b) => b.p.v.duracao - a.p.v.duracao)
   else if (ordem === "nome") achados.sort((a, b) => a.p.v.nome.localeCompare(b.p.v.nome, "pt"))
@@ -163,12 +195,14 @@ export function buscarNoAcervo(lista: Preparado[], q: string, filtros: Filtros, 
  * Parte o texto em pedaços para realçar as palavras da busca. Devolve pedaços
  * (e não HTML) para a tela montar com <mark> sem dangerouslySetInnerHTML.
  */
-export function partesRealcadas(texto: string, termos: string[]): { texto: string; realce: boolean }[] {
-  const palavras = [...new Set(termos.flatMap((t) => t.split(" ")))].filter((p) => p.length > 2)
+export function partesRealcadas(texto: string, termos: (string | Grupo)[]): { texto: string; realce: boolean }[] {
+  const palavras = [...new Set(termos.flat().flatMap((t) => t.split(" ")))].filter((p) => p.length > 2)
   if (!palavras.length) return [{ texto, realce: false }]
   const partes: { texto: string; realce: boolean }[] = []
   let ultimo = 0
-  for (const m of texto.matchAll(/[\p{L}\p{N}]+/gu)) {
+  // \p{M}: nome de arquivo do Mac vem com o acento separado da letra (NFD), e
+  // sem ele "braço" partia em "brac" + "o" e não realçava.
+  for (const m of texto.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
     const n = normalizar(m[0])
     if (!palavras.some((p) => n === p || (p.length > 3 && n.startsWith(p)))) continue
     if (m.index! > ultimo) partes.push({ texto: texto.slice(ultimo, m.index), realce: false })

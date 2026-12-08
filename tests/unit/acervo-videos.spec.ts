@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
-  buscarNoAcervo, contem, lerIndice, linkParaBaixar, linkParaVer, normalizar, partesRealcadas, prepararAcervo,
+  buscarNoAcervo, contem, radical, lerIndice, linkParaBaixar, linkParaVer, normalizar, partesRealcadas, prepararAcervo,
   termosDaBusca, COLUNAS_DO_INDICE, type IndiceDoAcervo,
 } from "@/lib/acervo-busca"
 import { papelVeAcervo, MINIATURA_VALIDA } from "@/lib/acervo-videos"
@@ -26,7 +26,7 @@ describe("busca do acervo", () => {
   })
 
   it("aspas viram um termo só e palavras vazias saem", () => {
-    expect(termosDaBusca('flacidez do "unique pro"')).toEqual(["flacidez", "unyque pro"])
+    expect(termosDaBusca('flacidez do "unique pro"')).toEqual([["flaci", "flacidez", "flacid"], ["unyque pro"]])
   })
 
   it("termo curto só casa palavra inteira; longo casa começo de palavra", () => {
@@ -46,9 +46,21 @@ describe("busca do acervo", () => {
     expect(buscarNoAcervo(lista, "hi pro", {}, "relevancia").map((x) => x.video.equipamento)).toEqual(["HiPro"])
   })
 
-  it("com três termos ou mais, tolera um que não aparece", () => {
-    expect(buscarNoAcervo(lista, "unique flacidez joelho", {}, "relevancia")).toHaveLength(1)
+  it("cada palavra vira radical + sinônimos", () => {
+    expect(radical("aplicacao")).toBe("aplica")
+    expect(radical("bracos")).toBe("braco")
+    expect(termosDaBusca("braços")).toEqual([["braco", "tchauzinho", "membros superiores"]])
+  })
+
+  it("entra quem cobre 60% do peso; o termo raro pesa mais e vem primeiro", () => {
+    // Três termos de mesmo peso: cobrir dois (67%) basta, cobrir um (33%) não.
+    expect(buscarNoAcervo(lista, "flacidez braço lipedema", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2025"])
+    // Termo que não aparece em vídeo nenhum é o mais raro e pesa mais que o resto.
     expect(buscarNoAcervo(lista, "flacidez joelho", {}, "relevancia")).toHaveLength(0)
+  })
+
+  it("sinônimo acha: barriga acha abdômen", () => {
+    expect(buscarNoAcervo(lista, "barriga", {}, "relevancia").map((x) => x.video.equipamento)).toEqual(["HiPro"])
   })
 
   it("filtra e ordena: sem busca, mais novos primeiro", () => {
@@ -61,6 +73,11 @@ describe("busca do acervo", () => {
     expect(partesRealcadas("A <b>flacidez</b> some", ["flacid"])).toEqual([
       { texto: "A <b>", realce: false }, { texto: "flacidez", realce: true }, { texto: "</b> some", realce: false },
     ])
+  })
+
+  it("realça palavra com acento separado da letra (nome de arquivo do Mac)", () => {
+    const nfd = "Aplicação no braço".normalize("NFD")
+    expect(partesRealcadas(nfd, termosDaBusca("braço")).filter((p) => p.realce).map((p) => p.texto.normalize("NFC"))).toEqual(["braço"])
   })
 
   it("links do Drive só com ID válido", () => {

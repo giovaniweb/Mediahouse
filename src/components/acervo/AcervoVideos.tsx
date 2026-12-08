@@ -5,7 +5,7 @@ import { Header } from "@/components/layout/Header"
 import { PageIntro } from "@/components/layout/PageIntro"
 import {
   buscarNoAcervo, duracaoLegivel, lerIndice, linkParaBaixar, linkParaVer, partesRealcadas, prepararAcervo,
-  tamanhoLegivel, termosDaBusca, type IndiceDoAcervo, type Ordem, type Resultado,
+  tamanhoLegivel, termosDaBusca, type Grupo, type IndiceDoAcervo, type Ordem, type Resultado,
 } from "@/lib/acervo-busca"
 
 const PASSO = 48
@@ -159,11 +159,11 @@ export function AcervoVideos() {
   </>
 }
 
-function Realce({ texto, termos }: { texto: string; termos: string[] }) {
+function Realce({ texto, termos }: { texto: string; termos: Grupo[] }) {
   return <>{partesRealcadas(texto, termos).map((p, i) => p.realce ? <mark key={i} className="rounded-sm bg-purple-400/30 px-px text-purple-100">{p.texto}</mark> : p.texto)}</>
 }
 
-function Cartao({ r, termos, miniatura }: { r: Resultado; termos: string[]; miniatura?: string }) {
+function Cartao({ r, termos, miniatura }: { r: Resultado; termos: Grupo[]; miniatura?: string }) {
   const v = r.video
   const vertical = v.formato === "Vertical"
   const ver = linkParaVer(v.driveId)
