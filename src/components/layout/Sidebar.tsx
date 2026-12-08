@@ -28,6 +28,7 @@ import {
   FileText,
   Archive,
   PlayCircle,
+  Clapperboard,
   PartyPopper,
   Truck,
   Boxes,
@@ -78,6 +79,8 @@ const sections = [
       { href: "/coberturas", label: "Coberturas", icon: CalendarRange },
       { href: "/aprovacoes", label: "Aprovações", icon: ClipboardCheck },
       { href: "/biblioteca", label: "Biblioteca", icon: PlayCircle },
+      // Módulo "acervo": só aparece onde o Giovani ligou (hoje, a Contourline).
+      { href: "/acervo", label: "Acervo de vídeos", icon: Clapperboard },
       // Externo = contratado por diária; interno = time da casa. O sistema inteiro
       // diz "videomaker interno" e "videomaker externo", e só isso — eram cinco
       // nomes para duas coisas, e cada tela usava um.

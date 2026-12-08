@@ -18,7 +18,7 @@
 // O ligado/desligado POR EMPRESA vive no banco (ModuloOrganizacao) e é lido por
 // src/lib/modulos-org.ts. Aqui não há estado de cliente.
 
-export type Modulo = "growth" | "eventos" | "ideias" | "mensagens" | "cutflow" | "conversao" | "rede" | "cobranca"
+export type Modulo = "growth" | "eventos" | "ideias" | "mensagens" | "cutflow" | "conversao" | "rede" | "cobranca" | "acervo"
 
 export const MODULOS: { chave: Modulo; nome: string; descricao: string }[] = [
   { chave: "growth", nome: "Growth / Conteúdos", descricao: "Área de design, kanban próprio e galeria de criativos." },
@@ -29,6 +29,7 @@ export const MODULOS: { chave: Modulo; nome: string; descricao: string }[] = [
   { chave: "conversao", nome: "Conversão de vídeo", descricao: "Gera a versão leve dos vídeos finais (.mov e afins) para assistir no navegador, dentro da franquia de armazenamento." },
   { chave: "rede", nome: "Videomakers da rede", descricao: "Buscar os videomakers da rede do NuFlow que não são da empresa, ver o score e convidar; quem aceita entra na lista. Desligado, a empresa trabalha só com os próprios videomakers." },
   { chave: "cobranca", nome: "Cobrança a quem pediu", descricao: "Uma vez por dia, pelo WhatsApp, cobra quem pediu a demanda até aprovar (coluna Aprovação) ou marcar como postado (Para Postar, com link sem login). Da 2ª cobrança em diante vai com a arte de brincadeira do VideoSPC/ArteSERASA." },
+  { chave: "acervo", nome: "Acervo de vídeos", descricao: "Busca e download do acervo de vídeos da empresa guardado no Google Drive: pelo nome ou pelo que é dito no vídeo, com miniatura e link direto. A lista é publicada por script (scripts/acervo/publicar-acervo.mjs)." },
 ]
 
 /**
@@ -50,6 +51,7 @@ export const DISPONIVEL_NA_PLATAFORMA: Record<Modulo, boolean> = {
   conversao: true,
   rede: true,
   cobranca: true,
+  acervo: true,
 }
 
 /** O que uma empresa recebe quando ninguém decidiu nada para ela. */
@@ -73,6 +75,10 @@ export const PADRAO_MODULOS: Record<Modulo, boolean> = {
   // o Giovani liga no Super Admin. COBRANCA_SOLICITANTE=desligado corta em
   // todas de uma vez (src/lib/cobranca-solicitante.ts).
   cobranca: false,
+  // Acervo de vídeos (08/12/2026): é o acervo de UMA empresa (o da Contourline,
+  // 4.040 vídeos no Drive). Nasce desligado; o Giovani liga no Super Admin só
+  // onde houver acervo publicado.
+  acervo: false,
 }
 
 // Rotas (páginas + APIs) de cada módulo. O bloqueio cobre o caminho exato e
@@ -109,6 +115,8 @@ export const ROTAS_POR_MODULO: Record<Modulo, string[]> = {
   // Sem tela própria: roda na rotina "cobranca" e na ficha do card. A página
   // pública /postado fica de fora, como o link que o cliente já recebeu.
   cobranca: [],
+  // A tela e as duas rotas que ela chama (lista assinada e miniaturas).
+  acervo: ["/acervo", "/api/acervo"],
 }
 
 /** A que módulo um caminho pertence, se pertencer a algum. */
