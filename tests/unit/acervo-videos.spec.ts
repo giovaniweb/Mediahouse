@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest"
+import {
+  buscarNoAcervo, contem, lerIndice, linkParaBaixar, linkParaVer, normalizar, partesRealcadas, prepararAcervo,
+  termosDaBusca, COLUNAS_DO_INDICE, type IndiceDoAcervo,
+} from "@/lib/acervo-busca"
+import { papelVeAcervo, MINIATURA_VALIDA } from "@/lib/acervo-videos"
+import { PADRAO_MODULOS, moduloDaRota } from "@/lib/modulos"
+
+const indice: IndiceDoAcervo = {
+  versao: 1,
+  geradoEm: "2026-12-08T12:00:00.000Z",
+  colunas: [...COLUNAS_DO_INDICE],
+  itens: [
+    ["Depoimento Unyque Pro braço.mp4", "2025", "Vertical", "Unyque PRO", 62.4, "1AbcdefghijKLMNOP", "aa11bb22cc33.jpg", 52_000_000, "", [[3, "O Unique Pro trata a flacidez do braço"], [40, "Resultado em quatro sessões"]]],
+    ["Institucional 2023.mp4", "2023", "Horizontal", "Institucional e campanhas", 120, "1Zyxwvutsrqponmlk", "dd44ee55ff66.jpg", 1_500_000_000, "lipedema e celulite", []],
+    ["HiPro procedimento.mp4", "2026", "Vertical", "HiPro", 30, "", "", 0, "", [[1, "O Hi Pro no abdômen"]]],
+  ],
+}
+const lista = prepararAcervo(lerIndice(indice))
+
+describe("busca do acervo", () => {
+  it("unifica as grafias dos equipamentos e tira acento", () => {
+    expect(normalizar("Unique PRO")).toBe("unyque pro")
+    expect(normalizar("Hi-Pro e Tri Lift")).toBe("hipro e trilift")
+    expect(normalizar("X-Erf, abdômen")).toBe("xerf abdomen")
+  })
+
+  it("aspas viram um termo só e palavras vazias saem", () => {
+    expect(termosDaBusca('flacidez do "unique pro"')).toEqual(["flacidez", "unyque pro"])
+  })
+
+  it("termo curto só casa palavra inteira; longo casa começo de palavra", () => {
+    expect(contem("procedimento estetico", "pro")).toBe(false)
+    expect(contem("unyque pro", "pro")).toBe(true)
+    expect(contem("flacidez no braco", "flacid")).toBe(true)
+  })
+
+  it("acha pela fala e devolve o trecho com o segundo", () => {
+    const r = buscarNoAcervo(lista, "flacidez", {}, "relevancia")
+    expect(r.map((x) => x.video.nome)).toEqual(["Depoimento Unyque Pro braço.mp4"])
+    expect(r[0].trechos).toEqual([{ segundos: 3, texto: "O Unique Pro trata a flacidez do braço" }])
+  })
+
+  it("acha pela legenda e pelo nome do equipamento escrito de outro jeito", () => {
+    expect(buscarNoAcervo(lista, "lipedema", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2023"])
+    expect(buscarNoAcervo(lista, "hi pro", {}, "relevancia").map((x) => x.video.equipamento)).toEqual(["HiPro"])
+  })
+
+  it("com três termos ou mais, tolera um que não aparece", () => {
+    expect(buscarNoAcervo(lista, "unique flacidez joelho", {}, "relevancia")).toHaveLength(1)
+    expect(buscarNoAcervo(lista, "flacidez joelho", {}, "relevancia")).toHaveLength(0)
+  })
+
+  it("filtra e ordena: sem busca, mais novos primeiro", () => {
+    expect(buscarNoAcervo(lista, "", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2026", "2025", "2023"])
+    expect(buscarNoAcervo(lista, "", { formato: "Horizontal" }, "relevancia")).toHaveLength(1)
+    expect(buscarNoAcervo(lista, "", {}, "duracao")[0].video.duracao).toBe(120)
+  })
+
+  it("realce devolve pedaços, sem HTML", () => {
+    expect(partesRealcadas("A <b>flacidez</b> some", ["flacid"])).toEqual([
+      { texto: "A <b>", realce: false }, { texto: "flacidez", realce: true }, { texto: "</b> some", realce: false },
+    ])
+  })
+
+  it("links do Drive só com ID válido", () => {
+    expect(linkParaBaixar("1AbcdefghijKLMNOP")).toBe("https://drive.usercontent.google.com/download?id=1AbcdefghijKLMNOP&export=download&confirm=t")
+    expect(linkParaVer("1AbcdefghijKLMNOP", 40)).toBe("https://drive.google.com/file/d/1AbcdefghijKLMNOP/view?t=39")
+    expect(linkParaBaixar("")).toBeNull()
+    expect(linkParaBaixar('x" onclick="')).toBeNull()
+  })
+
+  it("recusa índice de formato desconhecido", () => {
+    expect(() => lerIndice({ ...indice, versao: 2 as 1 })).toThrow()
+  })
+})
+
+describe("acesso ao acervo", () => {
+  it("é módulo por empresa, desligado por padrão, cobrindo tela e API", () => {
+    expect(PADRAO_MODULOS.acervo).toBe(false)
+    expect(moduloDaRota("/acervo")).toBe("acervo")
+    expect(moduloDaRota("/api/acervo/miniaturas")).toBe("acervo")
+    expect(moduloDaRota("/biblioteca/acervo")).toBeNull()
+  })
+
+  it("videomaker não vê; o resto da empresa vê; sem papel, não vê", () => {
+    expect(papelVeAcervo("videomaker")).toBe(false)
+    expect(papelVeAcervo(null)).toBe(false)
+    for (const p of ["admin", "gestor", "editor", "solicitante"]) expect(papelVeAcervo(p)).toBe(true)
+  })
+
+  it("só aceita nome de miniatura no formato do script", () => {
+    expect(MINIATURA_VALIDA.test("aa11bb22cc33.jpg")).toBe(true)
+    expect(MINIATURA_VALIDA.test("../indice.json")).toBe(false)
+    expect(MINIATURA_VALIDA.test("aa11/../x.jpg")).toBe(false)
+  })
+})
