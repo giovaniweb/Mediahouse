@@ -75,7 +75,8 @@ function storage() {
 
 /** URL assinada da lista, ou null se a empresa ainda não tem acervo publicado. */
 export async function urlDoIndice(organizacaoId: string): Promise<string | null> {
-  if (pastaLocalDoAcervo()) return `/api/acervo/local/${NOME_DO_INDICE}`
+  // Endereço novo a cada vez, como a URL assinada: o navegador nunca usa lista velha.
+  if (pastaLocalDoAcervo()) return `/api/acervo/local/${NOME_DO_INDICE}?t=${Date.now()}`
   const s = storage()
   if (!s) return null
   const { data, error } = await s.createSignedUrl(`${pastaDoAcervo(organizacaoId)}/${NOME_DO_INDICE}`, VALIDADE_ACERVO_SEGUNDOS)

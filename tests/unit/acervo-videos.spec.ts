@@ -14,6 +14,7 @@ const indice: IndiceDoAcervo = {
     ["Depoimento Unyque Pro braço.mp4", "2025", "Vertical", "Unyque PRO", 62.4, "1AbcdefghijKLMNOP", "aa11bb22cc33.jpg", 52_000_000, "", [[3, "O Unique Pro trata a flacidez do braço"], [40, "Resultado em quatro sessões"]]],
     ["Institucional 2023.mp4", "2023", "Horizontal", "Institucional e campanhas", 120, "1Zyxwvutsrqponmlk", "dd44ee55ff66.jpg", 1_500_000_000, "lipedema e celulite", []],
     ["HiPro procedimento.mp4", "2026", "Vertical", "HiPro", 30, "", "", 0, "", [[1, "O Hi Pro no abdômen"]]],
+    ["80 dias após a sessão.mp4", "2025", "Vertical", "Sem equipamento no nome", 15, "1Qwertyuiopasdfgh", "", 0, "", [], "Comparação antes e depois em close dos olhos.", "Comparação antes e depois em close dos olhos. rosto tarja pixelada"],
   ],
 }
 const lista = prepararAcervo(lerIndice(indice))
@@ -64,7 +65,7 @@ describe("busca do acervo", () => {
   })
 
   it("filtra e ordena: sem busca, mais novos primeiro", () => {
-    expect(buscarNoAcervo(lista, "", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2026", "2025", "2023"])
+    expect(buscarNoAcervo(lista, "", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2026", "2025", "2025", "2023"])
     expect(buscarNoAcervo(lista, "", { formato: "Horizontal" }, "relevancia")).toHaveLength(1)
     expect(buscarNoAcervo(lista, "", {}, "duracao")[0].video.duracao).toBe(120)
   })
@@ -73,6 +74,20 @@ describe("busca do acervo", () => {
     expect(partesRealcadas("A <b>flacidez</b> some", ["flacid"])).toEqual([
       { texto: "A <b>", realce: false }, { texto: "flacidez", realce: true }, { texto: "</b> some", realce: false },
     ])
+  })
+
+  it("acha pela descrição da imagem e mostra 'Na imagem' só quando a fala não casou", () => {
+    const r = buscarNoAcervo(lista, "antes e depois", {}, "relevancia")
+    expect(r.map((x) => x.video.nome)).toEqual(["80 dias após a sessão.mp4"])
+    expect(r[0].naImagem).toBe("Comparação antes e depois em close dos olhos.")
+    expect(buscarNoAcervo(lista, "tarja", {}, "relevancia")[0].naImagem).toBe("Comparação antes e depois em close dos olhos.")
+    expect(buscarNoAcervo(lista, "flacidez", {}, "relevancia")[0].naImagem).toBeNull()
+  })
+
+  it("plural só perde o s com mais de 5 letras", () => {
+    expect(radical("antes")).toBe("antes")
+    expect(radical("rugas")).toBe("rugas")
+    expect(radical("bracos")).toBe("braco")
   })
 
   it("realça palavra com acento separado da letra (nome de arquivo do Mac)", () => {

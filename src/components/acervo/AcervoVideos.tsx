@@ -1,6 +1,6 @@
 "use client"
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
-import { Download, ExternalLink, Film, Play, Search, X } from "lucide-react"
+import { Download, ExternalLink, Film, Image as ImageIcon, Play, Search, X } from "lucide-react"
 import { Header } from "@/components/layout/Header"
 import { PageIntro } from "@/components/layout/PageIntro"
 import {
@@ -198,6 +198,14 @@ function Cartao({ r, termos, miniatura }: { r: Resultado; termos: Grupo[]; minia
                 <Realce texto={t.texto} termos={termos} />
               </p>
             ))}
+          </div>
+        )}
+        {r.naImagem && (
+          <div className="hidden text-[13px] leading-snug text-zinc-400 sm:block">
+            <p className="line-clamp-3">
+              <span className="mr-1 inline-flex items-center gap-1 font-semibold text-purple-300"><ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />Na imagem:</span>
+              <Realce texto={r.naImagem} termos={termos} />
+            </p>
           </div>
         )}
         <div className="mt-auto flex gap-2 pt-1">

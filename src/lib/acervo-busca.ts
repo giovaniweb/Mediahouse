@@ -21,6 +21,10 @@ export type VideoDoAcervo = {
   legenda: string
   /** [segundos, texto] de cada trecho falado. */
   falas: [number, string][]
+  /** Uma frase sobre o que se vê no vídeo (lida em 3 quadros). Vazia se ainda não foi descrito. */
+  imagemDescricao: string
+  /** A descrição mais regiões do corpo, objetos e texto da tela: entra na busca, não aparece. */
+  imagemBusca: string
 }
 
 /**
@@ -34,7 +38,7 @@ export type IndiceDoAcervo = {
   itens: unknown[][]
 }
 
-export const COLUNAS_DO_INDICE = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas"] as const
+export const COLUNAS_DO_INDICE = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas", "imagemDescricao", "imagemBusca"] as const
 
 export function lerIndice(indice: IndiceDoAcervo): VideoDoAcervo[] {
   if (indice?.versao !== 1 || !Array.isArray(indice.itens)) throw new Error("Índice do acervo em formato desconhecido")
@@ -51,6 +55,8 @@ export function lerIndice(indice: IndiceDoAcervo): VideoDoAcervo[] {
     miniatura: s(l, "miniatura"),
     bytes: n(l, "bytes"),
     legenda: s(l, "legenda"),
+    imagemDescricao: s(l, "imagemDescricao"),
+    imagemBusca: s(l, "imagemBusca"),
     falas: Array.isArray(l[pos.falas]) ? (l[pos.falas] as [number, string][]).filter((f) => Array.isArray(f) && typeof f[1] === "string") : [],
   }))
 }
@@ -77,13 +83,14 @@ const PALAVRAS_VAZIAS = new Set("a o e de da do das dos na no nas nos em um uma 
 
 /**
  * Radical da palavra: com 7 letras ou mais perde as 3 últimas (no mínimo 5
- * ficam), para "aplicação" achar "aplicar"/"aplicamos"; plural perde o "s".
+ * ficam), para "aplicação" achar "aplicar"/"aplicamos"; plural perde o "s" só com mais de 5 letras ("antes" não vira
+ * "ante", senão "antes e depois" não acha nada).
  * Frase (entre aspas) fica como está.
  */
 export function radical(t: string): string {
   if (t.includes(" ")) return t
   if (t.length >= 7) return t.slice(0, Math.max(5, t.length - 3))
-  if (t.length > 4 && t.endsWith("s")) return t.slice(0, -1)
+  if (t.length > 5 && t.endsWith("s")) return t.slice(0, -1)
   return t
 }
 
@@ -128,14 +135,15 @@ const temGrupo = (normalizado: string, g: Grupo) => g.some((t) => contem(normali
 export type Ordem = "relevancia" | "recentes" | "duracao" | "nome"
 export type Filtros = { formato?: string; equipamento?: string; ano?: string }
 
-type Preparado = { v: VideoDoAcervo; i: number; nn: string; nf: string[]; tudo: string }
+type Preparado = { v: VideoDoAcervo; i: number; nn: string; nf: string[]; ni: string; tudo: string }
 
 /** Pré-processa a lista uma vez (normalizar 4 mil transcrições a cada tecla seria lento). */
 export function prepararAcervo(videos: VideoDoAcervo[]): Preparado[] {
   return videos.map((v, i) => {
     const nn = normalizar(v.nome + " " + v.equipamento)
     const nf = v.falas.map((f) => normalizar(f[1]))
-    return { v, i, nn, nf, tudo: nn + " | " + normalizar(v.legenda) + " | " + nf.join(" ") }
+    const ni = normalizar(v.imagemBusca)
+    return { v, i, nn, nf, ni, tudo: nn + " | " + normalizar(v.legenda) + " | " + ni + " | " + nf.join(" ") }
   })
 }
 
@@ -143,6 +151,12 @@ export type Resultado = {
   video: VideoDoAcervo
   /** Até dois trechos da fala que bateram com a busca, em ordem de tempo. */
   trechos: { segundos: number; texto: string }[]
+  /**
+   * O que se vê no vídeo, quando é por isso que ele aparece: a busca casou com
+   * a imagem e não com a fala (ou não há busca). Vídeo sem fala passa a ser
+   * achado pelo que mostra.
+   */
+  naImagem: string | null
 }
 
 const anoNumerico = (ano: string) => (/^\d{4}$/.test(ano) ? Number(ano) : 0)
@@ -188,6 +202,7 @@ export function buscarNoAcervo(lista: Preparado[], q: string, filtros: Filtros, 
   return achados.map(({ p, trechos }) => ({
     video: p.v,
     trechos: trechos.map(([, i]) => ({ segundos: p.v.falas[i][0], texto: p.v.falas[i][1] })),
+    naImagem: !trechos.length && p.v.imagemDescricao && (!grupos.length || grupos.some((g) => temGrupo(p.ni, g))) ? p.v.imagemDescricao : null,
   }))
 }
 
