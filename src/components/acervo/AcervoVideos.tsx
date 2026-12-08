@@ -3,6 +3,8 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Download, ExternalLink, Film, Image as ImageIcon, Play, Search, X } from "lucide-react"
 import { Header } from "@/components/layout/Header"
 import { PageIntro } from "@/components/layout/PageIntro"
+import visual from "@/components/layout/WorkspaceVisual.module.css"
+import { LogoNuFlow } from "@/components/marca/Marca"
 import {
   buscarNoAcervo, duracaoLegivel, lerIndice, linkParaBaixar, linkParaVer, partesRealcadas, prepararAcervo,
   tamanhoLegivel, termosDaBusca, type Grupo, type IndiceDoAcervo, type Ordem, type Resultado,
@@ -14,7 +16,12 @@ const ativo = "border-purple-400/60 text-purple-200"
 
 type Estado = { tipo: "carregando" } | { tipo: "erro"; mensagem: string } | { tipo: "pronto"; lista: ReturnType<typeof prepararAcervo>; geradoEm: string }
 
-export function AcervoVideos() {
+/**
+ * A tela do Acervo. Dentro do painel (com login) ou, com `publico` = token, no
+ * link público /v/<token>: mesma busca e mesmos cartões, sem o painel em volta.
+ */
+export function AcervoVideos({ publico }: { publico?: string } = {}) {
+  const api = publico ? `/api/publico/acervo/${encodeURIComponent(publico)}` : "/api/acervo"
   const [estado, setEstado] = useState<Estado>({ tipo: "carregando" })
   const [q, setQ] = useState("")
   const [formato, setFormato] = useState("")
@@ -32,17 +39,19 @@ export function AcervoVideos() {
     let vivo = true
     ;(async () => {
       try {
-        const r = await fetch("/api/acervo")
+        const r = await fetch(api, { cache: "no-store" })
         const b = await r.json()
         if (!r.ok) throw new Error(b.error ?? "Não foi possível abrir o acervo")
-        const indice = (await (await fetch(b.indiceUrl)).json()) as IndiceDoAcervo
+        const ri = await fetch(b.indiceUrl)
+        if (!ri.ok) throw new Error("Não foi possível baixar a lista do acervo. Recarregue a página.")
+        const indice = (await ri.json()) as IndiceDoAcervo
         if (vivo) setEstado({ tipo: "pronto", lista: prepararAcervo(lerIndice(indice)), geradoEm: indice.geradoEm })
       } catch (e) {
         if (vivo) setEstado({ tipo: "erro", mensagem: e instanceof Error ? e.message : "Não foi possível abrir o acervo" })
       }
     })()
     return () => { vivo = false }
-  }, [])
+  }, [api])
 
   const lista = estado.tipo === "pronto" ? estado.lista : null
   const opcoes = useMemo(() => {
@@ -82,26 +91,28 @@ export function AcervoVideos() {
     novos.forEach((a) => pedidas.current.add(a))
     for (let i = 0; i < novos.length; i += 100) {
       try {
-        const r = await fetch("/api/acervo/miniaturas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ arquivos: novos.slice(i, i + 100) }) })
+        const r = await fetch(`${api}/miniaturas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ arquivos: novos.slice(i, i + 100) }) })
         if (r.ok) {
           const { urls } = await r.json()
           setMiniaturas((m) => ({ ...m, ...urls }))
         }
       } catch { /* cartão fica com o ícone no lugar da imagem */ }
     }
-  }, [])
+  }, [api])
   useEffect(() => { pedirMiniaturas(visiveis.map((r) => r.video.miniatura)) }, [visiveis, pedirMiniaturas])
 
   const filtrando = !!(q || formato || equipamento || ano)
   const limpar = () => { setQ(""); setFormato(""); setEquipamento(""); setAno("") }
 
-  return <>
-    <Header title="Acervo de vídeos" />
+  const abertura = (
     <PageIntro
-      eyebrow="AUDIOVISUAL / ACERVO"
+      eyebrow={publico ? "ACERVO DE VÍDEOS" : "AUDIOVISUAL / ACERVO"}
       title="Ache o vídeo pelo que é dito nele."
       description="Todo o acervo guardado no Google Drive, com a fala transcrita. Busque pelo nome, pelo equipamento ou por uma frase, e baixe direto do Drive."
     />
+  )
+  const conteudo = <>
+    {abertura}
     <div ref={topo} className="sticky top-0 z-20 border-b border-zinc-800 bg-[#0f1115]/90 px-4 pb-3 pt-4 backdrop-blur-md md:px-6">
       <label className="relative block">
         <span className="sr-only">Buscar no acervo</span>
@@ -157,6 +168,19 @@ export function AcervoVideos() {
       {estado.tipo === "pronto" && <p className="mt-10 text-center text-xs text-zinc-500">Lista publicada em {new Date(estado.geradoEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>}
     </main>
   </>
+
+  if (!publico) return <><Header title="Acervo de vídeos" />{conteudo}</>
+  // Fora do painel: a mesma camada de cores do v8 (WorkspaceVisual), com a marca
+  // do NuFlow no topo no lugar da barra lateral.
+  return (
+    <div className={`min-h-dvh bg-[#0f1115] ${visual.workspace}`}>
+      <header className="flex items-center justify-between gap-4 border-b px-4 md:px-6">
+        <LogoNuFlow className="text-lg text-white" />
+        <span className="text-sm text-zinc-400">Acervo de vídeos</span>
+      </header>
+      <div className="mx-auto max-w-[1600px]">{conteudo}</div>
+    </div>
+  )
 }
 
 function Realce({ texto, termos }: { texto: string; termos: Grupo[] }) {

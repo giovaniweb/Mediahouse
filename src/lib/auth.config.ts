@@ -90,6 +90,7 @@ export const authConfig: NextAuthConfig = {
         // /api/cutflow/autorizar confere a sessão do navegador na própria rota.
         "/api/cutflow",
         "/d",                 // acompanhamento público de demanda (token opt-in, read-only)
+        "/v",                 // link público do Acervo de vídeos (/v/<token>; API em /api/publico/acervo)
         "/api/health",        // liveness p/ monitoramento — não devolve dado de negócio
         // Mídia privada. Passa pelo middleware porque a página pública de
         // aprovação (sem conta) precisa alcançá-la com `?token=`. A rota NÃO é

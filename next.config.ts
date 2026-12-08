@@ -14,6 +14,17 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.supabase.co" },
     ],
   },
+  // Link público do Acervo de vídeos (/v/<token>): fora do Google e sem
+  // vazar o token no Referer quando a pessoa clica no link do Drive.
+  async headers() {
+    return [{
+      source: "/v/:path*",
+      headers: [
+        { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ],
+    }]
+  },
   // Aumenta o limite de body para upload de PDFs (padrão é 4MB)
   experimental: {
     serverActions: {

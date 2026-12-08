@@ -2,15 +2,19 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
-import { acessoAoAcervo, MINIATURA_VALIDA, NOME_DO_INDICE, pastaLocalDoAcervo } from "@/lib/acervo-videos"
+import { acessoAoAcervo, empresaDoTokenPublico, MINIATURA_VALIDA, NOME_DO_INDICE, pastaLocalDoAcervo } from "@/lib/acervo-videos"
 
-// SÓ EM DESENVOLVIMENTO: serve o acervo de uma pasta do Mac (ACERVO_PASTA_LOCAL)
+// SÓ EM DESENVOLVIMENTO (fica sob /api/publico para o link público alcançar sem
+// sessão; a rota confere a sessão ou o token sozinha): serve o acervo de uma pasta do Mac (ACERVO_PASTA_LOCAL)
 // para testar a tela sem publicar nada no storage. Em produção responde 404.
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ caminho: string[] }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ caminho: string[] }> }) {
   const pasta = pastaLocalDoAcervo()
   if (!pasta) return new NextResponse(null, { status: 404 })
-  const acesso = await acessoAoAcervo(await auth())
-  if (acesso instanceof NextResponse) return acesso
+  // Pela sessão (tela do painel) ou pelo token do link público.
+  if (!empresaDoTokenPublico(req.nextUrl.searchParams.get("publico"))) {
+    const acesso = await acessoAoAcervo(await auth())
+    if (acesso instanceof NextResponse) return acesso
+  }
   const { caminho } = await params
   let arquivo: string | null = null
   let tipo = "application/json"
