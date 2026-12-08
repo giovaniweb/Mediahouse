@@ -17,7 +17,8 @@
 //   ... --org <organizacaoId> --aplicar
 //       Sobe. Precisa de NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY
 //       no ambiente. Miniatura já enviada não sobe de novo (o nome é o hash do
-//       conteúdo); a lista é sempre substituída.
+//       conteúdo). A lista só é trocada se todas as miniaturas subiram; se
+//       alguma falhar, sai com código 2 e lista as que faltaram.
 import { readFile, readdir, writeFile, mkdir, symlink, rm } from "node:fs/promises"
 import path from "node:path"
 import os from "node:os"
@@ -86,18 +87,26 @@ if (org) {
   }
   const faltam = usadas.filter((a) => !existentes.has(a))
   console.log(`${existentes.size} miniaturas já no storage; ${faltam.length} para enviar.`)
-  let enviadas = 0, falhas = 0
+  let enviadas = 0
+  const falharam = []
   const fila = [...faltam]
   await Promise.all(Array.from({ length: 8 }, async () => {
     for (let a = fila.shift(); a; a = fila.shift()) {
       const { error } = await bucket.upload(`${base}/miniaturas/${a}`, await readFile(path.join(pasta, "miniaturas", a)), { contentType: "image/jpeg", cacheControl: "31536000", upsert: false })
-      if (error && !/exists/i.test(error.message)) { falhas++; console.error(`  ${a}: ${error.message}`) } else enviadas++
-      if (enviadas % 250 === 0) console.log(`  ${enviadas}/${faltam.length}`)
+      if (error && !/exists/i.test(error.message)) falharam.push(`${a}: ${error.message}`)
+      else if (++enviadas % 250 === 0) console.log(`  ${enviadas}/${faltam.length}`)
     }
   }))
+  // Miniatura que não subiu: a lista publicada fica como estava. Publicar a
+  // nova apontaria para arquivos que não estão no bucket. Rodar de novo envia
+  // só as que faltam.
+  if (falharam.length) {
+    console.error(`${falharam.length} miniaturas não subiram; a lista publicada NÃO foi trocada:`)
+    falharam.forEach((f) => console.error(`  ${f}`))
+    process.exit(2)
+  }
   // A lista por último: a tela nunca aponta para miniatura que ainda não subiu.
   const { error } = await bucket.upload(`${base}/indice.json`, Buffer.from(indice), { contentType: "application/json", cacheControl: "60", upsert: true })
   if (error) throw new Error(`Enviar a lista: ${error.message}`)
-  console.log(`Pronto: ${enviadas} miniaturas enviadas, ${falhas} falhas; lista substituída em ${base}/indice.json.`)
-  if (falhas) process.exit(2)
+  console.log(`Pronto: ${enviadas} miniaturas enviadas; lista substituída em ${base}/indice.json.`)
 }
