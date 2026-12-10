@@ -294,6 +294,8 @@ export function trilhaDoVideo(job: JobDaLinha, hoje: string): PassoDaTrilha[] {
     : passo === "enviar" ? 5
     : 6
   const semNossaEdicao = job.edicaoPor === "videomaker" || job.edicaoPor === "sem_edicao"
+  // O vídeo final veio direto, sem brutos: não houve edição nossa.
+  const direto = atual > 4 && brutosPulados(job)
   const quando = momentoDoJob(job)
   if (foiCancelada(job)) {
     // Cancelada: fica o que aconteceu (pedido, quem foi escalado, material se
@@ -318,8 +320,8 @@ export function trilhaDoVideo(job: JobDaLinha, hoje: string): PassoDaTrilha[] {
       id: "edicao",
       rotulo: "Edição",
       // Veio editado ou vai sem edição: o passo existe, mas não é nosso.
-      estado: semNossaEdicao && atual > 4 ? "pulado" : semNossaEdicao && atual <= 4 ? "depois" : estado(4),
-      detalhe: semNossaEdicao ? rotuloDaEdicao(job.edicaoPor) : nome1(job.editor?.nome),
+      estado: direto || (semNossaEdicao && atual > 4) ? "pulado" : semNossaEdicao && atual <= 4 ? "depois" : estado(4),
+      detalhe: direto ? "final direto" : semNossaEdicao ? rotuloDaEdicao(job.edicaoPor) : nome1(job.editor?.nome),
     },
     { id: "envio", rotulo: "Envio ao cliente", estado: estado(5), detalhe: atual === 6 ? diaCurto(job.finalizadaEm) : null },
   ]
@@ -596,6 +598,62 @@ export function statusAoGravarMaterial(
   return esperaMaterial(job) && materialCompleto({ ...job, ...patch }) ? statusDoMaterial(job.edicaoPor) : null
 }
 
+// ── O vídeo final direto, sem os brutos ──────────────────────────────────────
+//
+// Giovani, 10/12/2026: "às vezes eu não quero colocar o bruto, eu quero colocar
+// direto o arquivo final". A gestão diz, na ficha, "estou enviando os arquivos
+// finais": o vídeo final entra sem brutos e a gravação vai do agendado direto
+// para "Para enviar ao cliente" (`aprovado`, o mesmo status do vídeo editado
+// pelo videomaker e de soltar o card nessa coluna). "Em edição" fica de fora:
+// o vídeo já está pronto. O histórico leva a MARCA_DO_FINAL_DIRETO, que é
+// como a ficha sabe, depois, que os brutos foram pulados e não esquecidos.
+//
+// Sem edição ("vão os brutos") não entra: ali os brutos JÁ são o vídeo final,
+// e mandá-los como brutos leva ao mesmo lugar.
+
+/** Para onde a gravação vai com o vídeo final direto: Para enviar ao cliente. */
+export const STATUS_DO_FINAL_DIRETO: StatusInterno = "aprovado"
+
+/** O começo da observação do histórico no vídeo final direto (lib/mudar-status.ts). */
+export const MARCA_DO_FINAL_DIRETO = "Brutos pulados"
+export const OBSERVACAO_DO_FINAL_DIRETO = `${MARCA_DO_FINAL_DIRETO}: o vídeo final foi enviado direto, sem os brutos.`
+
+/** Algum bruto no card: o link, a pasta antiga ou um arquivo registrado. */
+export function temBrutos(j: { linkBrutos?: string | null; linkFolderBrutos?: string | null; arquivos?: { tipoArquivo: string }[] | null }): boolean {
+  return !!j.linkBrutos?.trim() || !!j.linkFolderBrutos?.trim() || !!j.arquivos?.some((a) => a.tipoArquivo === "bruto")
+}
+
+/** A gravação aceita o vídeo final direto agora? Espera o material, sem brutos, e tem edição. */
+export function podeFinalDireto(job: {
+  statusInterno: string
+  edicaoPor?: string | null
+  linkBrutos?: string | null
+  linkFolderBrutos?: string | null
+  arquivos?: { tipoArquivo: string }[] | null
+}): boolean {
+  return esperaMaterial(job) && job.edicaoPor !== "sem_edicao" && !temBrutos(job)
+}
+
+/** Os brutos foram pulados de propósito (vídeo final direto) e não chegaram depois. */
+export function brutosPulados(job: { linkBrutos?: string | null; historicos?: HistoricoDaGravacao[] | null }): boolean {
+  return !job.linkBrutos?.trim() && !!job.historicos?.some((h) => h.observacao?.startsWith(MARCA_DO_FINAL_DIRETO))
+}
+
+/**
+ * Os links colados, um por linha (Giovani, 10/12/2026: "colar tudo ali").
+ * Linha em branco some; o mesmo link duas vezes entra uma. `invalidos` são as
+ * linhas que não são link http(s), para a tela dizer quais.
+ */
+export function linksColados(texto: string): { validos: string[]; invalidos: string[] } {
+  const validos: string[] = []
+  const invalidos: string[] = []
+  for (const linha of texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    if (!linkValido(linha)) invalidos.push(linha)
+    else if (!validos.some((v) => mesmoLink(v, linha))) validos.push(linha)
+  }
+  return { validos, invalidos }
+}
+
 // ── O bloco "Arquivos" da ficha ──────────────────────────────────────────────
 //
 // Giovani, 05/11/2026: "colocar os anexar links de arquivos como na interface
@@ -619,6 +677,8 @@ export type ItemDosArquivos = {
   podeMandar: boolean
   /** A etapa espera esta linha agora: o campo já vem aberto. */
   agora: boolean
+  /** Linha do vídeo: oferece mandar o vídeo final direto, pulando os brutos (podeFinalDireto). */
+  finalDireto?: boolean
 }
 
 export function itensDosArquivos(
@@ -646,16 +706,18 @@ export function itensDosArquivos(
   const video = midia.find((m) => m.qual === "video" && !m.antigo) ?? null
   // Sem edição, os brutos são o vídeo final: uma linha só.
   const juntos = !!brutos?.toca
+  const pulados = !brutos && brutosPulados(job)
+  const direto = podeFinalDireto(job)
   const itens: ItemDosArquivos[] = []
 
   if (brutos || !cancelada) itens.push({
     qual: "brutos",
     rotulo: juntos ? "Brutos e vídeo final" : "Brutos",
-    estado: brutos ? "feito" : antes ? "depois" : "falta",
-    situacao: brutos ? "chegou" : antes ? "depois da gravação" : "falta",
+    estado: brutos ? "feito" : pulados ? "pulado" : antes ? "depois" : "falta",
+    situacao: brutos ? "chegou" : pulados ? "pulados: o final foi direto" : antes ? "depois da gravação" : "falta",
     midia: brutos,
     podeMandar: !!brutos || (!cancelada && etapa !== "a_agendar"),
-    agora: !brutos && material && !antes,
+    agora: !brutos && !pulados && material && !antes,
   })
 
   if (!juntos) {
@@ -669,7 +731,7 @@ export function itensDosArquivos(
         // A edição é dele: o vídeo pronto chega com os brutos, no material.
         itens.push({
           qual: "video", rotulo, estado: antes ? "depois" : "falta", situacao: antes ? "depois da gravação" : "falta",
-          midia: null, podeMandar: etapa !== "a_agendar", agora: material && !antes,
+          midia: null, podeMandar: etapa !== "a_agendar", agora: material && !antes, finalDireto: direto,
         })
       } else {
         const depoisDaEdicao = etapa === "em_edicao" || etapa === "para_enviar" || etapa === "concluido"
@@ -677,7 +739,7 @@ export function itensDosArquivos(
           qual: "video", rotulo,
           estado: depoisDaEdicao ? "falta" : "depois",
           situacao: depoisDaEdicao ? "falta" : job.edicaoPor === "equipe" ? "nós editamos, depois da edição" : "depois da edição",
-          midia: null, podeMandar: depoisDaEdicao, agora: etapa === "em_edicao" || etapa === "para_enviar",
+          midia: null, podeMandar: depoisDaEdicao, agora: etapa === "em_edicao" || etapa === "para_enviar", finalDireto: direto,
         })
       }
     }

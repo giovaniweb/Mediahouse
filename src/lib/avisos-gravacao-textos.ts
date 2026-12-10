@@ -113,10 +113,12 @@ const linkDeFora = (v: string | null | undefined) => {
  */
 export function linksDaEntrega(d: DadosDoAviso): { rotulo: string; url: string }[] {
   const brutos = linkDeFora(d.linkBrutos)
-  const video = d.edicaoPor === "videomaker" ? linkDeFora(d.linkFinal) : null
+  // O vídeo final direto, sem brutos (10/12/2026): o link que há é o do final.
+  const direto = !d.linkBrutos?.trim()
+  const video = d.edicaoPor === "videomaker" || direto ? linkDeFora(d.linkFinal) : null
   return [
     brutos && { rotulo: "Brutos", url: brutos },
-    video && video !== brutos && { rotulo: "Vídeo pronto", url: video },
+    video && video !== brutos && { rotulo: d.edicaoPor === "videomaker" ? "Vídeo pronto" : "Vídeo final", url: video },
     linkDeFora(d.linkCard) && { rotulo: "No NuFlow", url: d.linkCard!.trim() },
   ].filter((l): l is { rotulo: string; url: string } => !!l)
 }
@@ -193,6 +195,10 @@ export function mensagensDoEvento(evento: EventoDaGravacao, d: DadosDoAviso): Me
       return { operacao: texto, gestao: texto }
     }
     case "material":
+      // O vídeo final direto (10/12/2026): nada de falar de brutos que não vieram.
+      if (!d.linkBrutos?.trim() && d.linkFinal?.trim()) return {
+        operacao: comLinks(`🎬 Vídeo final recebido de ${ref(d)}, direto, sem os brutos. Pronto para enviar ao cliente.`, linksDaEntrega(d)),
+      }
       return {
         operacao: comLinks(`📁 Material recebido de ${ref(d)}. ${d.statusInterno === "aprovado" ? "Pronto para enviar ao cliente." : "Vai para a edição."}`, linksDaEntrega(d)),
       }

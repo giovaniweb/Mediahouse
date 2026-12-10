@@ -216,7 +216,8 @@ describe("o bloco \"Arquivos\": o lugar único de ver e de mandar", () => {
   it("no material: o campo dos brutos já aberto, a nota fiscal e os documentos no mesmo bloco", () => {
     const html = arquivos(job({}))
     expect(html).toContain('aria-label="Arquivos"')
-    expect(html).toContain('placeholder="Link dos brutos (drive)"')
+    // Vários links de uma vez, um por linha (10/12/2026).
+    expect(html).toContain('placeholder="Links dos brutos (drive), um por linha"')
     expect(html).toContain("Enviar arquivo")
     expect(html).toContain("Nota fiscal")
     expect(html).toContain("DOCUMENTOS-AQUI")
@@ -232,7 +233,9 @@ describe("o bloco \"Arquivos\": o lugar único de ver e de mandar", () => {
     expect(html).toContain('aria-label="Assistir Dr Carlos final.mp4"')
     expect(html).toContain(`href="${subido}?download=1"`)
     expect(html).toContain('aria-label="Abrir Brutos"')
-    expect(html.match(/>Trocar</g)).toHaveLength(2)
+    // O vídeo troca; os brutos somam ("Adicionar mais") e cada um sai com "Tirar" (10/12/2026).
+    expect(html.match(/>Trocar</g)).toHaveLength(1)
+    expect(html).toContain(">Adicionar mais<")
     expect(html).not.toContain("<input type=\"url\"")
   })
 

@@ -587,12 +587,13 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
 
   // O próximo passo da gravação externa (PassoDaGravacao): grava o link do
   // passo, se houver, e anda o status pela mesma rota do quadro.
-  async function avancarGravacao(statusInterno: string, patch?: Record<string, unknown>) {
+  // `finalDireto`: o vídeo final sem os brutos (10/12/2026), que a guarda confere.
+  async function avancarGravacao(statusInterno: string, patch?: Record<string, unknown>, extra?: { finalDireto?: boolean }) {
     if (patch) await salvarCampo(patch)
     const res = await fetch(`/api/demandas/${id}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ statusInterno, origem: "manual" }),
+      body: JSON.stringify({ statusInterno, origem: "manual", ...(extra?.finalDireto ? { finalDireto: true } : {}) }),
     })
     if (!res.ok) throw await erroDaResposta(res, "Não foi possível avançar a gravação.")
     toast.success(`Gravação em ${ROTULO_DA_ETAPA[etapaDaGravacao({ statusInterno })]}`)
@@ -612,29 +613,31 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
   // Um link colado como vídeo da gravação vira Arquivo "final", como o subido:
   // dá para ter mais de um, cada um com miniatura (Giovani, 05/11/2026). O
   // nome é o do provedor ("Vídeo no Drive"), não o fim da URL ("view").
-  async function registrarVideoDaGravacao(url: string) {
+  // Os links dos brutos também (10/12/2026): vários, cada um um registro.
+  async function registrarVideoDaGravacao(url: string, tipo: "final" | "brutos" = "final") {
     const res = await fetch(`/api/demandas/${id}/upload-video`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, tipo: "final", nomeArquivo: nomeDoVideo({ url }) }),
+      // O bruto colado costuma ser pasta: "Link dos brutos", e a linha mostra o endereço.
+      body: JSON.stringify({ url, tipo, nomeArquivo: tipo === "brutos" ? "Link dos brutos" : nomeDoVideo({ url }) }),
     })
-    if (!res.ok) throw await erroDaResposta(res, "Não foi possível registrar o link do vídeo.")
+    if (!res.ok) throw await erroDaResposta(res, tipo === "brutos" ? "Não foi possível registrar o link dos brutos." : "Não foi possível registrar o link do vídeo.")
     await mutate()
   }
 
   // Tira um vídeo da gravação: o registro (o arquivo continua guardado; o
   // linkFinal passa ao último que ficou) ou, no link antigo sem registro, o linkFinal.
-  async function removerVideoDaGravacao(arquivoId: string | null) {
+  async function removerVideoDaGravacao(arquivoId: string | null, tipo: "final" | "brutos" = "final") {
     if (arquivoId) {
       const res = await fetch(`/api/demandas/${id}/upload-video`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: null, tipo: "final", arquivoId }),
+        body: JSON.stringify({ url: null, tipo, arquivoId }),
       })
-      if (!res.ok) throw await erroDaResposta(res, "Não foi possível tirar o vídeo.")
+      if (!res.ok) throw await erroDaResposta(res, "Não foi possível tirar o arquivo.")
       await mutate()
     } else {
-      await salvarCampo({ linkFinal: null })
+      await salvarCampo(tipo === "brutos" ? { linkBrutos: null } : { linkFinal: null })
     }
   }
 
