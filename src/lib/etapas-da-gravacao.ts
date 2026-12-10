@@ -723,7 +723,7 @@ export function itensDosArquivos(
   if (!juntos) {
     const rotulo = job.edicaoPor === "videomaker" ? "Vídeo pronto" : "Vídeo final"
     if (video) {
-      itens.push({ qual: "video", rotulo, estado: "feito", situacao: "chegou", midia: video, podeMandar: true, agora: false })
+      itens.push({ qual: "video", rotulo, estado: "feito", situacao: "chegou", midia: video, podeMandar: true, agora: false, finalDireto: direto })
     } else if (!cancelada) {
       if (job.edicaoPor === "sem_edicao") {
         itens.push({ qual: "video", rotulo, estado: "pulado", situacao: "sem edição: vão os brutos", midia: null, podeMandar: false, agora: false })

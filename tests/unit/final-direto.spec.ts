@@ -87,6 +87,15 @@ describe("o vídeo final direto na ficha", () => {
     expect(video).toMatchObject({ finalDireto: true, podeMandar: false, estado: "depois" })
   })
 
+  it("o vídeo já está no card e os brutos não vieram: a linha do vídeo oferece pular os brutos", () => {
+    const comVideo = { ...agendada, linkFinal: "https://drive.example/final.mp4" }
+    const video = itensDosArquivos(comVideo, hoje).find((i) => i.qual === "video")!
+    expect(video).toMatchObject({ estado: "feito", finalDireto: true })
+    // Com os brutos no card, não.
+    const comBrutos = { ...comVideo, linkBrutos: "https://drive.example/b" }
+    expect(itensDosArquivos(comBrutos, hoje).find((i) => i.qual === "video")!.finalDireto).toBe(false)
+  })
+
   it("depois: os brutos aparecem como pulados, e a Edição também", () => {
     const enviada = {
       ...agendada, statusInterno: "aprovado", linkFinal: "https://drive.example/final.mp4",
