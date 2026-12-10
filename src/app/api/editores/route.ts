@@ -9,6 +9,7 @@ import { getOrgId, semOrg } from "@/lib/org"
 import { vinculosDaEmpresa } from "@/lib/editor-vinculo"
 import { gravarDadosPrivadosEditor } from "@/lib/editor-dados"
 import { semCapacidade } from "@/lib/acesso"
+import { PRODUCAO_EM_ABERTO } from "@/lib/status"
 
 export async function GET(req: NextRequest) {
   const session = await auth()
@@ -41,7 +42,8 @@ export async function GET(req: NextRequest) {
       // /api/editores/[id]/avaliar: desta empresa e as antigas sem empresa.
       _count: { select: { avaliacoes: { where: { OR: [{ organizacaoId }, { organizacaoId: null }] } } } },
       demandas: {
-        where: { statusVisivel: { notIn: ["finalizado"] } },
+        // Carga: aprovado pelo cliente já saiu da mão do editor (10/12/2026).
+        where: PRODUCAO_EM_ABERTO,
         select: { id: true, pesoDemanda: true, titulo: true, prioridade: true, statusVisivel: true },
       },
     },

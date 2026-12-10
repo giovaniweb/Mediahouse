@@ -37,7 +37,7 @@ beforeAll(async () => {
     ["outra",b,"audiovisual","2026-09-01T12:00Z","2026-09-15T12:00Z","finalizado"],
   ] as const) {
     const id = `${p}-${s}`
-    await db.demanda.create({ data: { id, organizacaoId: org, area, codigo: id, titulo: id, descricao: "Fixture", departamento: "teste", tipoVideo: "reels", cidade: "Teste", solicitanteId: u, createdAt: new Date(criada), finalizadaEm: final ? new Date(final) : null, statusVisivel: status, statusInterno: status === "finalizado" ? "entregue_cliente" : "editando", linkFinal: `https://example.invalid/${id}.mp4` } })
+    await db.demanda.create({ data: { id, organizacaoId: org, area, codigo: id, titulo: id, descricao: "Fixture", departamento: "teste", tipoVideo: "reels", cidade: "Teste", solicitanteId: u, createdAt: new Date(criada), finalizadaEm: final ? new Date(final) : null, producaoConcluidaEm: final && status === "finalizado" ? new Date(final) : null, statusVisivel: status, statusInterno: status === "finalizado" ? "entregue_cliente" : "editando", linkFinal: `https://example.invalid/${id}.mp4` } })
   }
   await db.arquivo.createMany({ data: [
     { demandaId: `${p}-fora`, tipoArquivo: "final", nomeArquivo: "a", url: `https://example.invalid/${p}-fora.mp4` },
@@ -81,11 +81,13 @@ describe("mesmos indicadores em todos os consumidores", () => {
     const g = await (await gerar(post({ tipo: "mensal", mes: "2026-09", analiseIA: true }))).json()
     const id = `${p}-fora`, params = { params: Promise.resolve({ id }) }
     expect((await mover(post({ statusInterno: "editando" }),params)).status).toBe(200)
-    expect((await db.demanda.findUniqueOrThrow({ where: { id } })).finalizadaEm).toBeNull()
+    expect(await db.demanda.findUniqueOrThrow({ where: { id } })).toMatchObject({ finalizadaEm: null, producaoConcluidaEm: null })
     const r = await (await metricas(request(`/api/relatorios/metricas?${setembro}`))).json(); expect(r.operacional.concluidas).toBe(1)
     const salvo = await db.relatorioIA.findUniqueOrThrow({ where: { id: g.relatorio.id } }); expect(salvo.conteudo).toMatchObject({ snapshot: { metricas: { concluidas: 2, entregaveis: 3 } } })
     expect((await mover(post({ statusInterno: "entregue_cliente" }),params)).status).toBe(200)
     expect((await db.demanda.findUniqueOrThrow({ where: { id } })).finalizadaEm?.toISOString()).toBe("2026-09-30T15:00:00.000Z")
+    // A data da produção vem do gatilho no banco (relógio do Postgres, não o falso do teste).
+    expect((await db.demanda.findUniqueOrThrow({ where: { id } })).producaoConcluidaEm).not.toBeNull()
     expect(await db.historicoStatus.count({ where: { demandaId: id } })).toBe(2)
   })
   it("publicação exige data explícita, não deduz status postado", async () => {

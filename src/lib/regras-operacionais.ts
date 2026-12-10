@@ -4,13 +4,20 @@ import { dataCalendario, dataEmSaoPaulo, somarDias } from "@/lib/datas"
 import { regrasDaGravacao, type RegraDaGravacao } from "@/lib/avisos-gravacao-textos"
 import { ehSolicitacaoDeCobertura } from "@/lib/job-fase"
 import { cobrancaLigadaNaEmpresa, etapaDaCobranca, etapaDaRegra } from "@/lib/cobranca-solicitante-regra"
+import { producaoConcluida } from "@/lib/status"
 
 export const VERSAO_REGRAS = 1
 export const hashRegra = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex")
 export type RegraDemanda = "prazo_vencido" | "prazo_proximo" | "sem_movimento" | "aprovacao_pendente" | "sem_final" | "captacao"
 type DemandaRegra = Pick<Demanda,"statusInterno"|"statusVisivel"|"updatedAt"|"dataLimite"|"area"|"linkFinal"|"dataCaptacao">
+/**
+ * Produção em aberto: o que ainda pode cobrar prazo, falta de movimento ou
+ * captação de quem produz. Aprovado pelo cliente (Para Postar) já saiu da
+ * responsabilidade da produção (Giovani, 10/12/2026): a postagem tem a
+ * cobrança dela, a quem pediu (lib/cobranca-solicitante.ts).
+ */
 export function demandaAberta(d: Pick<Demanda,"statusInterno"|"statusVisivel">) {
-  return d.statusVisivel !== "finalizado" && !["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"].includes(d.statusInterno)
+  return !producaoConcluida(d) && !["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"].includes(d.statusInterno)
 }
 export function regrasDemanda(d: DemandaRegra, temArquivoFinal: boolean, agora: Date): RegraDemanda[] {
   const regras: RegraDemanda[] = [], aberta = demandaAberta(d), hoje = dataEmSaoPaulo(agora)

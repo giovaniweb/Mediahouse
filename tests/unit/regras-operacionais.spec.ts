@@ -18,6 +18,15 @@ describe("regras puras O04",()=>{
     expect(regrasDemanda({...d,statusVisivel:"finalizado",area:"design"},false,agora)).toEqual([])
     expect(regrasDemanda({...d,statusVisivel:"finalizado"},true,agora)).toEqual([])
   })
+  it("aprovado pelo cliente (Para Postar) não cobra mais prazo nem movimento de quem produz",()=>{
+    const agora=new Date("2026-09-29T15:00:00Z")
+    const d={statusInterno:"aprovado" as const,statusVisivel:"para_postar" as const,area:"audiovisual" as const,updatedAt:new Date("2026-09-01"),dataLimite:new Date("2026-09-28"),linkFinal:"https://x.invalid/v.mp4",dataCaptacao:null}
+    expect(regrasDemanda(d,true,agora)).toEqual([])
+    expect(regrasDemanda({...d,statusInterno:"postagem_pendente"},true,agora)).toEqual([])
+    expect(regrasDemanda({...d,dataLimite:new Date("2026-09-30")},true,agora)).toEqual([])
+    // Ajuste pedido depois da aprovação: a produção reabre e o prazo volta a valer.
+    expect(regrasDemanda({...d,statusInterno:"ajuste_solicitado",statusVisivel:"aprovacao"},true,agora)).toEqual(["prazo_vencido","sem_movimento"])
+  })
   it("cobrança só para NF pendente vencida, nunca custo pago ou contestado",()=>{
     const c={pago:false,statusPagamento:"pendente_nf" as const,dataVencimento:new Date("2026-09-29")},agora=new Date("2026-09-29T15:00Z")
     expect(cobrancaValida(c,agora)).toBe(true)

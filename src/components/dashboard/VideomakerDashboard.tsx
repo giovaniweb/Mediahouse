@@ -16,6 +16,7 @@ import { NFUploadModal } from "@/components/demandas/NFUploadModal"
 import { fetcher } from "@/lib/fetcher"
 import { EtiquetaEmpresa, temMaisDeUmaEmpresa, type EmpresaEtiqueta } from "@/components/EtiquetaEmpresa"
 import { formatarData, formatarDataCurta, prazoVencido } from "@/lib/datas"
+import { producaoConcluida } from "@/lib/status"
 
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -153,7 +154,8 @@ export function VideomakerDashboard() {
   const multiempresa = temMaisDeUmaEmpresa(demandas)
 
   // Separar demandas: ativas vs coberturas (para pastas)
-  const demandasAtivas = demandas.filter(d => d.statusVisivel !== "finalizado")
+  // Aprovado pelo cliente: a missão do videomaker terminou (10/12/2026).
+  const demandasAtivas = demandas.filter(d => !producaoConcluida(d))
   const coberturas = demandas.filter(d => d.tipoVideo?.toLowerCase().includes("cobertura"))
   // Demandas aguardando confirmação de cobertura
   const aguardandoConfirmacao = demandas.filter(d => d.statusInterno === "videomaker_notificado")

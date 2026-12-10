@@ -33,20 +33,23 @@ export async function GET(
       statusVisivel: true,
       createdAt: true,
       updatedAt: true,
+      producaoConcluidaEm: true,
       tipoVideo: true,
       classificacao: true,
     },
   })
 
   const totalDemandas = demandas.length
-  const concluidas = demandas.filter((d) => d.statusVisivel === "finalizado")
+  // Concluída = produção concluída (aprovação do cliente), não a postagem:
+  // a missão de quem produz termina quando o cliente aprova (10/12/2026).
+  const concluidas = demandas.filter((d) => d.producaoConcluidaEm)
   const concluidasCount = concluidas.length
   const taxaConclusao = totalDemandas > 0 ? Math.round((concluidasCount / totalDemandas) * 100) : 0
 
   // Average days to complete
   let totalDias = 0
   for (const d of concluidas) {
-    const dias = Math.floor((d.updatedAt.getTime() - d.createdAt.getTime()) / (1000 * 60 * 60 * 24))
+    const dias = Math.floor((d.producaoConcluidaEm!.getTime() - d.createdAt.getTime()) / (1000 * 60 * 60 * 24))
     totalDias += dias
   }
   const tempoMedioDias = concluidasCount > 0 ? Math.round(totalDias / concluidasCount) : 0
@@ -72,7 +75,7 @@ export async function GET(
     const monthStr = monthDate.toISOString().slice(0, 7)
 
     const monthDemandas = demandas.filter((d) => d.createdAt >= monthDate && d.createdAt <= monthEnd)
-    const monthConcluidas = monthDemandas.filter((d) => d.statusVisivel === "finalizado")
+    const monthConcluidas = monthDemandas.filter((d) => d.producaoConcluidaEm)
 
     performanceMensal.push({
       month: monthStr,

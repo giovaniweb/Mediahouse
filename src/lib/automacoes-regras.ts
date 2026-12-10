@@ -17,6 +17,7 @@ import { cobrarQuemPediu } from "@/lib/cobranca-solicitante"
 import { TODOS_STATUS_DA_COBRANCA, ambienteDesligado, diaUtilEmSaoPaulo } from "@/lib/cobranca-solicitante-regra"
 import { recebeSemanalDaArea } from "@/lib/avisos-gestao"
 import { moduloAtivo } from "@/lib/modulos-org"
+import { COLUNAS_PRODUCAO_CONCLUIDA } from "@/lib/status"
 
 export const ROTINAS = ["alertas","monitor","prazos","lembretes","cobranca","briefing","vistoria","limpeza","gravacoes"] as const
 export type Rotina = typeof ROTINAS[number]
@@ -235,10 +236,10 @@ async function atividadeElegivel(org:string,rotina:Rotina) {
   if(rotina==="gravacoes") return !!await prisma.demanda.count({where:{organizacaoId:org,...GRAVACAO_ATIVA}})
   if(rotina==="cobranca") return !!await prisma.custoVideomaker.count({where:{organizacaoId:org,pago:false,statusPagamento:"pendente_nf",dataVencimento:{lte:new Date(`${dataEmSaoPaulo(new Date())}T23:59:59.999Z`)}}}) ||
     (!ambienteDesligado() && await moduloAtivo(org,"cobranca") && !!await prisma.demanda.count({where:{organizacaoId:org,statusInterno:{in:TODOS_STATUS_DA_COBRANCA}}}))
-  if(rotina==="lembretes") return !!(await prisma.evento.count({where:{organizacaoId:org,status:{in:["agendado","confirmado"]},inicio:{gt:new Date()},notificarEm:{lte:new Date()}}}) || await prisma.demanda.count({where:{organizacaoId:org,dataCaptacao:{gt:new Date(),lte:new Date(Date.now()+86400_000)},statusVisivel:{not:"finalizado"},statusInterno:{notIn:["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"]}}}))
+  if(rotina==="lembretes") return !!(await prisma.evento.count({where:{organizacaoId:org,status:{in:["agendado","confirmado"]},inicio:{gt:new Date()},notificarEm:{lte:new Date()}}}) || await prisma.demanda.count({where:{organizacaoId:org,dataCaptacao:{gt:new Date(),lte:new Date(Date.now()+86400_000)},statusVisivel:{notIn:COLUNAS_PRODUCAO_CONCLUIDA},statusInterno:{notIn:["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"]}}}))
   if(await prisma.alertaIA.count({where:{organizacaoId:org,status:"ativo"}})) return true
   const condicoes:Prisma.DemandaWhereInput[]=[
-    {statusVisivel:{not:"finalizado"},statusInterno:{notIn:["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"]}},
+    {statusVisivel:{notIn:COLUNAS_PRODUCAO_CONCLUIDA},statusInterno:{notIn:["encerrado","expirado","videomaker_recusou","postado","entregue_cliente"]}},
     {area:"audiovisual",statusVisivel:"finalizado",OR:[{linkFinal:null},{linkFinal:""}],arquivos:{none:{tipoArquivo:"final"}}},
   ]
   if(rotina==="vistoria") {

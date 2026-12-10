@@ -15,7 +15,8 @@ import { emSegundoPlano } from "@/lib/notificar"
 import { sendWhatsappMessage } from "@/lib/whatsapp"
 import { listarDepartamentos } from "@/lib/departamentos"
 import { notificarLideresAudiovisual } from "@/lib/lideres-audiovisual"
-import { inicioDoDia, prazoVencido } from "@/lib/datas"
+import { inicioDoDia } from "@/lib/datas"
+import { PRODUCAO_EM_ABERTO, STATUS_PRAZO_PAUSADO, estaAtrasada } from "@/lib/status"
 
 const auditoriaFerramenta = new AsyncLocalStorage<{ ator: AtorAuditoria; correlationId: string }>()
 async function gravarFerramenta<T extends { id: string }>(recurso: string, gravar: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -152,7 +153,7 @@ async function buscarDemandas(input: Record<string, unknown>, organizacaoId: str
   const demandasFormatadas = demandas.map(d => ({
     ...d,
     diasSemAtualizacao: Math.floor((hoje.getTime() - d.updatedAt.getTime()) / 86400000),
-    emAtraso: prazoVencido(d.dataLimite),
+    emAtraso: estaAtrasada(d),
     horasParaPrazo: d.dataLimite
       ? Math.floor((d.dataLimite.getTime() - hoje.getTime()) / 3600000)
       : null,
@@ -307,28 +308,32 @@ async function buscarMetricas(organizacaoId: string, financeiro: boolean): Promi
     custoMes,
     demandasMes,
   ] = await Promise.all([
+    // Produção em aberto e concluída pela aprovação do cliente (10/12/2026):
+    // o que está em Para Postar já foi entregue por quem produz.
     prisma.demanda.count({
-      where: { ...og, statusInterno: { notIn: ["postado", "entregue_cliente", "encerrado", "expirado"] } },
+      where: { ...og, ...PRODUCAO_EM_ABERTO, statusInterno: { notIn: ["encerrado", "expirado"] } },
     }),
     prisma.demanda.count({
       where: {
         ...og,
         prioridade: "urgente",
-        statusInterno: { notIn: ["postado", "entregue_cliente", "encerrado"] },
+        ...PRODUCAO_EM_ABERTO,
+        statusInterno: { notIn: ["encerrado", "expirado"] },
       },
     }),
     prisma.demanda.count({
       where: {
         ...og,
         dataLimite: { lt: hoje },
-        statusInterno: { notIn: ["postado", "entregue_cliente", "encerrado", "expirado"] },
+        statusVisivel: { notIn: STATUS_PRAZO_PAUSADO as never[] },
+        statusInterno: { notIn: ["encerrado", "expirado"] },
       },
     }),
     prisma.demanda.count({
-      where: { ...og, statusInterno: { in: ["postado", "entregue_cliente"] }, updatedAt: { gte: ha7d } },
+      where: { ...og, producaoConcluidaEm: { gte: ha7d } },
     }),
     prisma.demanda.count({
-      where: { ...og, statusInterno: { in: ["postado", "entregue_cliente"] }, updatedAt: { gte: ha30d } },
+      where: { ...og, producaoConcluidaEm: { gte: ha30d } },
     }),
     prisma.alertaIA.count({ where: { ...og, status: "ativo", severidade: "critico" } }),
     prisma.alertaIA.count({ where: { ...og, status: "ativo" } }),
