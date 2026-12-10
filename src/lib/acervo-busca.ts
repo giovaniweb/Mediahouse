@@ -10,7 +10,14 @@ import { SINONIMOS } from "@/lib/acervo-sinonimos"
 
 /** Um vídeo como vem do índice publicado (ver scripts/acervo/publicar-acervo.mjs). */
 export type VideoDoAcervo = {
+  /** Nome do arquivo no Drive. */
   nome: string
+  /** Título escrito a partir da fala; sem ele, o nome do arquivo sem extensão. */
+  titulo: string
+  /** Uma frase sobre o vídeo. */
+  sinopse: string
+  /** Palavras-chave em minúsculas: entram na busca, não aparecem. */
+  palavras: string
   ano: string
   formato: "Horizontal" | "Vertical" | string
   equipamento: string
@@ -38,7 +45,7 @@ export type IndiceDoAcervo = {
   itens: unknown[][]
 }
 
-export const COLUNAS_DO_INDICE = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas", "imagemDescricao", "imagemBusca"] as const
+export const COLUNAS_DO_INDICE = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas", "imagemDescricao", "imagemBusca", "titulo", "sinopse", "palavras"] as const
 
 export function lerIndice(indice: IndiceDoAcervo): VideoDoAcervo[] {
   if (indice?.versao !== 1 || !Array.isArray(indice.itens)) throw new Error("Índice do acervo em formato desconhecido")
@@ -47,6 +54,9 @@ export function lerIndice(indice: IndiceDoAcervo): VideoDoAcervo[] {
   const n = (l: unknown[], c: string) => (pos[c] >= 0 && typeof l[pos[c]] === "number" ? (l[pos[c]] as number) : 0)
   return indice.itens.map((l) => ({
     nome: s(l, "nome"),
+    titulo: s(l, "titulo") || s(l, "nome").replace(/\.[a-z0-9]{2,4}$/i, ""),
+    sinopse: s(l, "sinopse"),
+    palavras: s(l, "palavras"),
     ano: s(l, "ano"),
     formato: s(l, "formato"),
     equipamento: s(l, "equipamento") || "Sem equipamento",
@@ -140,10 +150,11 @@ type Preparado = { v: VideoDoAcervo; i: number; nn: string; nf: string[]; ni: st
 /** Pré-processa a lista uma vez (normalizar 4 mil transcrições a cada tecla seria lento). */
 export function prepararAcervo(videos: VideoDoAcervo[]): Preparado[] {
   return videos.map((v, i) => {
-    const nn = normalizar(v.nome + " " + v.equipamento)
+    // Título e palavras-chave valem como o nome; a sinopse, como a fala.
+    const nn = normalizar([v.titulo, v.nome, v.equipamento, v.palavras].join(" "))
     const nf = v.falas.map((f) => normalizar(f[1]))
     const ni = normalizar(v.imagemBusca)
-    return { v, i, nn, nf, ni, tudo: nn + " | " + normalizar(v.legenda) + " | " + ni + " | " + nf.join(" ") }
+    return { v, i, nn, nf, ni, tudo: nn + " | " + normalizar(v.sinopse) + " | " + normalizar(v.legenda) + " | " + ni + " | " + nf.join(" ") }
   })
 }
 
@@ -198,7 +209,7 @@ export function buscarNoAcervo(lista: Preparado[], q: string, filtros: Filtros, 
   if (ordem === "relevancia" && grupos.length) achados.sort((a, b) => b.pontos - a.pontos)
   else if (ordem === "recentes" || ordem === "relevancia") achados.sort((a, b) => anoNumerico(b.p.v.ano) - anoNumerico(a.p.v.ano) || a.p.i - b.p.i)
   else if (ordem === "duracao") achados.sort((a, b) => b.p.v.duracao - a.p.v.duracao)
-  else if (ordem === "nome") achados.sort((a, b) => a.p.v.nome.localeCompare(b.p.v.nome, "pt"))
+  else if (ordem === "nome") achados.sort((a, b) => a.p.v.titulo.localeCompare(b.p.v.titulo, "pt"))
   return achados.map(({ p, trechos }) => ({
     video: p.v,
     trechos: trechos.map(([, i]) => ({ segundos: p.v.falas[i][0], texto: p.v.falas[i][1] })),

@@ -40,24 +40,27 @@ const MINIATURA = /^[a-f0-9]{6,64}\.jpg$/
 const brutos = JSON.parse(await readFile(path.join(pasta, "acervo.json"), "utf8"))
 const nasPastas = new Set((await readdir(path.join(pasta, "miniaturas"))).filter((a) => MINIATURA.test(a)))
 
-const colunas = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas", "imagemDescricao", "imagemBusca"]
-let semLink = 0, semMiniatura = 0, comImagem = 0
+const colunas = ["nome", "ano", "formato", "equipamento", "duracao", "driveId", "miniatura", "bytes", "legenda", "falas", "imagemDescricao", "imagemBusca", "titulo", "sinopse", "palavras"]
+let semLink = 0, semMiniatura = 0, comImagem = 0, comTitulo = 0
 const itens = brutos.map((v) => {
   if (!v.drive_id) semLink++
   const mini = MINIATURA.test(v.miniatura ?? "") && nasPastas.has(v.miniatura) ? v.miniatura : ""
   if (!mini) semMiniatura++
   if (v.imagem_busca) comImagem++
+  if (v.titulo) comTitulo++
   return [
     String(v.nome ?? ""), String(v.ano ?? ""), String(v.formato ?? ""), String(v.equipamento ?? ""),
     Math.round(Number(v.duracao_s) * 10) / 10 || 0, String(v.drive_id ?? ""), mini, Number(v.bytes) || 0,
     String(v.legenda_instagram ?? ""),
     (Array.isArray(v.transcricao) ? v.transcricao : []).map(([s, t]) => [Math.round(Number(s) * 10) / 10 || 0, String(t)]),
     String(v.imagem_descricao ?? ""), String(v.imagem_busca ?? ""),
+    String(v.titulo ?? "").trim(), String(v.sinopse ?? "").trim(),
+    (Array.isArray(v.palavras) ? v.palavras.join(" ") : String(v.palavras ?? "")).trim(),
   ]
 })
 const indice = JSON.stringify({ versao: 1, geradoEm: new Date().toISOString(), colunas, itens })
 const usadas = [...new Set(itens.map((l) => l[6]).filter(Boolean))]
-console.log(`${itens.length} vídeos · ${semLink} sem link do Drive · ${semMiniatura} sem miniatura · ${comImagem} com descrição da imagem · lista de ${(indice.length / 1e6).toFixed(1)} MB · ${usadas.length} miniaturas`)
+console.log(`${itens.length} vídeos · ${semLink} sem link do Drive · ${semMiniatura} sem miniatura · ${comImagem} com descrição da imagem · ${comTitulo} com título · lista de ${(indice.length / 1e6).toFixed(1)} MB · ${usadas.length} miniaturas`)
 
 if (saida) {
   await mkdir(saida, { recursive: true })

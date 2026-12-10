@@ -12,7 +12,7 @@ const indice: IndiceDoAcervo = {
   colunas: [...COLUNAS_DO_INDICE],
   itens: [
     ["Depoimento Unyque Pro braço.mp4", "2025", "Vertical", "Unyque PRO", 62.4, "1AbcdefghijKLMNOP", "aa11bb22cc33.jpg", 52_000_000, "", [[3, "O Unique Pro trata a flacidez do braço"], [40, "Resultado em quatro sessões"]]],
-    ["Institucional 2023.mp4", "2023", "Horizontal", "Institucional e campanhas", 120, "1Zyxwvutsrqponmlk", "dd44ee55ff66.jpg", 1_500_000_000, "lipedema e celulite", []],
+    ["Institucional 2023.mp4", "2023", "Horizontal", "Institucional e campanhas", 120, "1Zyxwvutsrqponmlk", "dd44ee55ff66.jpg", 1_500_000_000, "lipedema e celulite", [], "", "", "Contourline apresenta a nova sede", "Tour pela fábrica em Itajaí.", "institucional fabrica sede"],
     ["HiPro procedimento.mp4", "2026", "Vertical", "HiPro", 30, "", "", 0, "", [[1, "O Hi Pro no abdômen"]]],
     ["80 dias após a sessão.mp4", "2025", "Vertical", "Sem equipamento no nome", 15, "1Qwertyuiopasdfgh", "", 0, "", [], "Comparação antes e depois em close dos olhos.", "Comparação antes e depois em close dos olhos. rosto tarja pixelada"],
   ],
@@ -88,6 +88,15 @@ describe("busca do acervo", () => {
     expect(radical("antes")).toBe("antes")
     expect(radical("rugas")).toBe("rugas")
     expect(radical("bracos")).toBe("braco")
+  })
+
+  it("título, sinopse e palavras-chave: título no lugar do nome, e tudo buscável", () => {
+    const inst = lerIndice(indice).find((v) => v.ano === "2023")!
+    expect(inst.titulo).toBe("Contourline apresenta a nova sede")
+    expect(lerIndice(indice)[0].titulo).toBe("Depoimento Unyque Pro braço")
+    expect(buscarNoAcervo(lista, "fábrica", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2023"])
+    expect(buscarNoAcervo(lista, "itajai", {}, "relevancia").map((x) => x.video.ano)).toEqual(["2023"])
+    expect(buscarNoAcervo(lista, "", {}, "nome")[0].video.titulo).toBe("80 dias após a sessão")
   })
 
   it("realça palavra com acento separado da letra (nome de arquivo do Mac)", () => {
