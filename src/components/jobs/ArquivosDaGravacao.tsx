@@ -1,18 +1,21 @@
 "use client"
 
 import { useRef, useState, type ReactNode } from "react"
-import { CheckCircle2, Circle, Copy, Download, ExternalLink, Film, FolderOpen, Loader2, MinusCircle, Play, Plus, Send, Upload } from "lucide-react"
+import { AlertCircle, CheckCircle2, Circle, Copy, Download, ExternalLink, Film, FolderOpen, Loader2, MinusCircle, Play, Plus, Send, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { hojeEmSaoPaulo } from "@/lib/datas"
 import {
+  STATUS_DO_FINAL_DIRETO,
   foiCancelada,
   itensDosArquivos,
-  linkValido,
+  linksColados,
+  mesmoLink,
   patchDosBrutos,
   situacaoDaNota,
   statusAoGravarMaterial,
   type ItemDosArquivos,
   type TrocaNoAgora,
+  videoNoNuflow,
 } from "@/lib/etapas-da-gravacao"
 import { paraDownload } from "@/lib/midia-download"
 import { linkAntigoParaGuardar, nomeDoVideo, provedorDoVideo, trocadoSai, videosDaGravacao, type VideoParaMostrar } from "@/lib/videos-da-gravacao"
@@ -39,7 +42,21 @@ import type { GravacaoDoPasso } from "./PassoDaGravacao"
  * O que vale desde o 32768df continua: uma linha por coisa (o mesmo link uma
  * vez), dado antigo aparece, e completar o material anda a gravação como no
  * link do convite (statusAoGravarMaterial).
+ *
+ * Desde 10/12/2026 (Giovani): "selecionar mais de um arquivo de uma vez" — o
+ * seletor e o arrastar aceitam vários, cada um sobe com a barra e o erro dele,
+ * e "Colar link" aceita vários, um por linha. Cada bruto vira um registro do
+ * card (como os vídeos), então "Trocar" deu lugar a "Adicionar mais" e "Tirar".
+ * E "estou enviando os arquivos finais": o vídeo final sem os brutos leva a
+ * gravação do agendado direto a Para enviar ao cliente (STATUS_DO_FINAL_DIRETO).
  */
+
+type ItemDaFila = { chave: string; nome: string; pct: number; estado: "fila" | "subindo" | "ok" | "erro"; erro?: string }
+
+const LIMITE_BYTES = LIMITE_VIDEO_NA_TELA_MB * 1024 * 1024
+/** O seletor pede video/*; no arrastar, o tipo do .mkv pode vir vazio — vale a extensão. */
+const ehArquivoDeVideo = (f: File) => f.type.startsWith("video/") || /\.(mp4|m4v|mov|avi|webm|mkv)$/i.test(f.name)
+const SITUACAO_NA_FILA: Record<ItemDaFila["estado"], string> = { fila: "na fila", subindo: "enviando", ok: "enviado", erro: "não foi" }
 
 const hostDe = (url: string) => {
   try {
@@ -77,15 +94,15 @@ export function ArquivosDaGravacao({
   /** Grava campos sem mudar o status. Lança com a frase do servidor. */
   onSalvar: (patch: Record<string, unknown>) => Promise<void>
   /** Grava os campos (se houver) e muda o status. Lança com a frase do servidor. */
-  onAvancar: (statusInterno: string, patch?: Record<string, unknown>) => Promise<void>
+  onAvancar: (statusInterno: string, patch?: Record<string, unknown>, extra?: { finalDireto?: boolean }) => Promise<void>
   /** Recarrega o card depois de agir na nota. */
   onAtualizar: () => Promise<unknown> | void
   /** Sobe o arquivo pelo envio de Demandas (lib/upload-video) e devolve o endereço. */
   onEnviarArquivo?: (tipo: "brutos" | "final", file: File, onProgress: (pct: number) => void) => Promise<string>
-  /** Registra um link colado como vídeo do card (vira Arquivo, como o arquivo subido). */
-  onRegistrarVideo?: (url: string) => Promise<void>
-  /** Tira um vídeo do card: o registro (por id) ou, no link antigo sem registro, o linkFinal. */
-  onRemoverVideo?: (arquivoId: string | null) => Promise<void>
+  /** Registra um link colado como vídeo (ou bruto) do card: vira Arquivo, como o arquivo subido. */
+  onRegistrarVideo?: (url: string, tipo?: "final" | "brutos") => Promise<void>
+  /** Tira um vídeo (ou bruto) do card: o registro (por id) ou, no link antigo sem registro, o link do card. */
+  onRemoverVideo?: (arquivoId: string | null, tipo?: "final" | "brutos") => Promise<void>
   /** Os documentos do card (PDF, Word, planilha), com o "Anexar" deles. */
   documentos?: ReactNode
   /** As referências do pedido, uma por linha. */
@@ -95,8 +112,13 @@ export function ArquivosDaGravacao({
   const [abertos, setAbertos] = useState<Partial<Record<TrocaNoAgora, boolean>>>({})
   const [portas, setPortas] = useState<Record<TrocaNoAgora, "arquivo" | "link">>({ brutos: "link", video: "arquivo" })
   const [links, setLinks] = useState<Record<TrocaNoAgora, string>>({ brutos: "", video: "" })
-  const [salvando, setSalvando] = useState<TrocaNoAgora | null>(null)
-  const [enviando, setEnviando] = useState<{ qual: TrocaNoAgora; nome: string; pct: number } | null>(null)
+  // Quem está mandando agora (arquivos ou links) e a fila de cada linha: um
+  // item por arquivo ou link, com a barra e o erro dele.
+  const [trabalhando, setTrabalhando] = useState<TrocaNoAgora | null>(null)
+  const [fila, setFila] = useState<Record<TrocaNoAgora, ItemDaFila[]>>({ brutos: [], video: [] })
+  const [arrastando, setArrastando] = useState<TrocaNoAgora | null>(null)
+  // "Estou enviando os arquivos finais": o vídeo final vai sem os brutos.
+  const [finalDireto, setFinalDireto] = useState(false)
   const [agindo, setAgindo] = useState<string | null>(null)
   const arquivoRef = useRef<Partial<Record<TrocaNoAgora, HTMLInputElement | null>>>({})
   // Os vídeos do card (lib/videos-da-gravacao): um ou mais. Trocar um deles
@@ -105,10 +127,19 @@ export function ArquivosDaGravacao({
     (job.arquivos ?? []).filter((a) => a.tipoArquivo === "final").map((a) => ({
       id: a.id ?? null, url: a.url, originalUrl: a.originalUrl, nomeArquivo: a.nomeArquivo, thumbnailUrl: a.thumbnailUrl,
     })))
+  // Os brutos, do mesmo jeito: um ou mais registros, e o link antigo sem registro.
+  const brutosDoCard: VideoParaMostrar[] = videosDaGravacao(job.linkBrutos,
+    (job.arquivos ?? []).filter((a) => a.tipoArquivo === "bruto").map((a) => ({
+      id: a.id ?? null, url: a.url, originalUrl: a.originalUrl, nomeArquivo: a.nomeArquivo, thumbnailUrl: null,
+    })))
   const [trocando, setTrocando] = useState<VideoParaMostrar | null>(null)
   const [removendo, setRemovendo] = useState<string | null>(null)
   const [lightbox, setLightbox] = useState<{ videos: VideoDoLightbox[]; inicio: number } | null>(null)
-  const ocupado = salvando !== null || enviando !== null || removendo !== null
+  const ocupado = trabalhando !== null || removendo !== null
+  // Com envio na fila (ou o resultado dele na tela), o campo fica aberto: o
+  // card recarrega a cada arquivo que entra, e a linha não pode se fechar com
+  // os outros ainda subindo ou com o erro de um deles para ler.
+  const comFila = (qual: TrocaNoAgora) => trabalhando === qual || fila[qual].length > 0
   const paraLightbox = (lista: VideoParaMostrar[]): VideoDoLightbox[] => lista.map((v, i) => ({
     url: v.url, nome: nomeDoVideo(v, i + 1), thumbnailUrl: v.thumbnailUrl,
     download: provedorDoVideo(v.url) === "nuflow" ? paraDownload(v.originalUrl ?? v.url) : null,
@@ -117,7 +148,11 @@ export function ArquivosDaGravacao({
   const fechar = (qual: TrocaNoAgora) => {
     setAbertos((a) => ({ ...a, [qual]: false }))
     setLinks((l) => ({ ...l, [qual]: "" }))
-    if (qual === "video") setTrocando(null)
+    setFila((f) => ({ ...f, [qual]: [] }))
+    if (qual === "video") {
+      setTrocando(null)
+      setFinalDireto(false)
+    }
   }
 
   // Trocou um vídeo: o novo já está registrado; sai o registro do trocado (o
@@ -129,18 +164,21 @@ export function ArquivosDaGravacao({
 
   // Somou um vídeo a um link antigo sem registro: o antigo vira registro antes,
   // para não sumir quando o linkFinal passar a ser o novo.
-  async function guardarOLinkAntigo() {
-    const antigo = linkAntigoParaGuardar(videos, trocando)
-    if (antigo && onRegistrarVideo) await onRegistrarVideo(antigo)
+  // Com os brutos é igual: somar um bruto ao link antigo sem registro guarda o
+  // antigo antes, porque o linkBrutos passa a ser o novo.
+  async function guardarOLinkAntigo(qual: TrocaNoAgora = "video") {
+    const antigo = qual === "video" ? linkAntigoParaGuardar(videos, trocando) : linkAntigoParaGuardar(brutosDoCard, null)
+    if (antigo && onRegistrarVideo) await onRegistrarVideo(antigo, qual === "video" ? "final" : "brutos")
   }
 
-  async function removerVideo(v: VideoParaMostrar) {
+  async function removerVideo(v: VideoParaMostrar, qual: TrocaNoAgora = "video") {
     if (!onRemoverVideo) return
-    if (!confirm(`Tirar "${nomeDoVideo(v)}" do card? O arquivo continua guardado.`)) return
+    const nome = qual === "video" ? nomeDoVideo(v) : (v.nomeArquivo ?? hostDe(v.url))
+    if (!confirm(`Tirar "${nome}" do card? O arquivo continua guardado.`)) return
     setRemovendo(v.id ?? v.url)
     try {
-      await onRemoverVideo(v.id ?? null)
-      toast.success("Vídeo tirado do card.")
+      await onRemoverVideo(v.id ?? null, qual === "video" ? "final" : "brutos")
+      toast.success(qual === "video" ? "Vídeo tirado do card." : "Bruto tirado do card.")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível tirar o vídeo.")
     } finally {
@@ -159,47 +197,132 @@ export function ArquivosDaGravacao({
     return !!status
   }
 
-  async function salvarLink(qual: TrocaNoAgora) {
-    const valor = links[qual].trim()
-    if (!linkValido(valor)) return void toast.error("Cole um link que comece com https://")
-    setSalvando(qual)
+  const marcar = (qual: TrocaNoAgora, chave: string, mudanca: Partial<ItemDaFila>) =>
+    setFila((f) => ({ ...f, [qual]: f[qual].map((i) => (i.chave === chave ? { ...i, ...mudanca } : i)) }))
+
+  /**
+   * Depois que os arquivos ou links entraram: o vídeo final direto leva a
+   * gravação a Para enviar ao cliente; senão, a regra de sempre (completar o
+   * material anda a gravação). O último que entrou é o link do card.
+   */
+  async function concluir(qual: TrocaNoAgora, ultimo: string, direto: boolean): Promise<boolean> {
+    if (direto) {
+      await onAvancar(STATUS_DO_FINAL_DIRETO, undefined, { finalDireto: true })
+      return true
+    }
+    // O registro já gravou o link; sem edição, o vídeo final segue os brutos.
+    const patch = qual === "brutos" ? patchDosBrutos(job, ultimo) : { linkFinal: ultimo }
+    const andou = await gravar(qual, patch, qual === "brutos" ? { linkBrutos: ultimo } : { linkFinal: ultimo })
+    if (qual === "video") await tirarOTrocado(ultimo)
+    return andou
+  }
+
+  const avisoDoFim = (qual: TrocaNoAgora, n: number, direto: boolean) =>
+    direto ? "Vídeo final enviado direto. A gravação foi para Para enviar ao cliente."
+    : qual === "brutos" ? (n > 1 ? `${n} brutos enviados.` : "Brutos enviados.")
+    : n > 1 ? `${n} vídeos enviados.` : "Vídeo final enviado."
+
+  // O vídeo já subiu (a edição é do videomaker e ele mandou só o vídeo): a
+  // gestão diz que é o final e a gravação anda sem os brutos.
+  async function pularOsBrutos() {
+    if (!confirm("Seguir sem os brutos? A gravação vai para Para enviar ao cliente, e os brutos ficam como pulados.")) return
+    setTrabalhando("video")
     try {
-      let andou: boolean
-      if (qual === "video" && onRegistrarVideo) {
-        // O link do vídeo vira um registro do card, como o arquivo subido: dá
-        // para ter mais de um, e cada um tem miniatura.
-        await guardarOLinkAntigo()
-        await onRegistrarVideo(valor)
-        andou = await gravar(qual, { linkFinal: valor }, { linkFinal: valor })
-        await tirarOTrocado(valor)
-      } else {
-        andou = await gravar(qual, qual === "brutos" ? patchDosBrutos(job, valor) : { linkFinal: valor })
-      }
-      if (!andou) toast.success(qual === "brutos" ? "Link dos brutos salvo." : "Link do vídeo salvo.")
-      fechar(qual)
+      await onAvancar(STATUS_DO_FINAL_DIRETO, undefined, { finalDireto: true })
+      toast.success(avisoDoFim("video", 1, true))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o link.")
+      toast.error(e instanceof Error ? e.message : "Não foi possível seguir sem os brutos.")
     } finally {
-      setSalvando(null)
+      setTrabalhando(null)
     }
   }
 
-  async function enviarArquivo(qual: TrocaNoAgora, file: File) {
-    if (!onEnviarArquivo) return
-    setEnviando({ qual, nome: file.name, pct: 0 })
+  // Vários links, um por linha. Cada um vira um registro do card; um link que
+  // falha fica na lista com o erro dele, e os outros entram.
+  async function salvarLinks(qual: TrocaNoAgora) {
+    const { validos, invalidos } = linksColados(links[qual])
+    if (invalidos.length) return void toast.error(`Cada linha precisa ser um link que comece com https:// — confira: ${invalidos[0]}`)
+    if (!validos.length) return void toast.error("Cole um link que comece com https://")
+    if (qual === "video" && trocando && validos.length > 1) return void toast.error("Para trocar um vídeo, cole um link só.")
+    const direto = qual === "video" && finalDireto
+    const itens = validos.map((url, i): ItemDaFila => ({ chave: `${i}-${url}`, nome: url, pct: 0, estado: "fila" }))
+    setFila((f) => ({ ...f, [qual]: itens }))
+    setTrabalhando(qual)
+    let ultimo: string | null = null
+    let deu = 0
     try {
-      if (qual === "video") await guardarOLinkAntigo()
-      const url = await onEnviarArquivo(qual === "brutos" ? "brutos" : "final", file, (pct) => setEnviando({ qual, nome: file.name, pct }))
-      // O registro do envio já gravou o link do arquivo; sem edição, o vídeo final segue os brutos.
-      const patch = qual === "brutos" ? patchDosBrutos(job, url) : { linkFinal: url }
-      const andou = await gravar(qual, patch, qual === "brutos" ? { linkBrutos: url } : { linkFinal: url })
-      if (qual === "video") await tirarOTrocado(url)
-      if (!andou) toast.success(qual === "brutos" ? "Brutos enviados." : "Vídeo final enviado.")
-      fechar(qual)
+      if (onRegistrarVideo) await guardarOLinkAntigo(qual)
+      for (const item of itens) {
+        marcar(qual, item.chave, { estado: "subindo" })
+        try {
+          if (onRegistrarVideo) await onRegistrarVideo(item.nome, qual === "video" ? "final" : "brutos")
+          marcar(qual, item.chave, { estado: "ok", pct: 100 })
+          ultimo = item.nome
+          deu++
+        } catch (e) {
+          marcar(qual, item.chave, { estado: "erro", erro: e instanceof Error ? e.message : "Não foi possível salvar o link." })
+        }
+      }
+      if (!onRegistrarVideo) {
+        // Sem o registro (não acontece na ficha): só o último link, no campo.
+        ultimo = validos[validos.length - 1]
+        deu = 1
+      }
+      if (ultimo) {
+        const andou = await concluir(qual, ultimo, direto)
+        if (!andou || direto) toast.success(direto ? avisoDoFim(qual, deu, true) : qual === "brutos" ? (deu > 1 ? `${deu} links dos brutos salvos.` : "Link dos brutos salvo.") : (deu > 1 ? `${deu} links de vídeo salvos.` : "Link do vídeo salvo."))
+        if (deu === itens.length) fechar(qual)
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o link.")
+    } finally {
+      setTrabalhando(null)
+    }
+  }
+
+  // Vários arquivos, um depois do outro (o envio é grande e a banda é uma só).
+  // Cada um tem a barra e o erro dele; o limite de 490 MB vale por arquivo.
+  async function enviarArquivos(qual: TrocaNoAgora, escolhidos: File[]) {
+    if (!onEnviarArquivo || !escolhidos.length) return
+    const arquivos = qual === "video" && trocando ? escolhidos.slice(0, 1) : escolhidos
+    const direto = qual === "video" && finalDireto
+    const itens = arquivos.map((f, i): ItemDaFila => {
+      const grande = f.size > LIMITE_BYTES
+      return {
+        chave: `${i}-${f.name}-${f.size}`, nome: f.name, pct: 0,
+        estado: grande ? "erro" : "fila",
+        erro: grande ? `Arquivo muito grande (${(f.size / (1024 * 1024)).toFixed(0)} MB). Limite: ${LIMITE_VIDEO_NA_TELA_MB} MB por arquivo.` : undefined,
+      }
+    })
+    setFila((f) => ({ ...f, [qual]: itens }))
+    setTrabalhando(qual)
+    let ultimo: string | null = null
+    let deu = 0
+    try {
+      await guardarOLinkAntigo(qual)
+      for (const [i, item] of itens.entries()) {
+        if (item.estado === "erro") continue
+        marcar(qual, item.chave, { estado: "subindo" })
+        try {
+          const url = await onEnviarArquivo(qual === "brutos" ? "brutos" : "final", arquivos[i], (pct) => marcar(qual, item.chave, { pct }))
+          marcar(qual, item.chave, { estado: "ok", pct: 100 })
+          ultimo = url
+          deu++
+        } catch (e) {
+          marcar(qual, item.chave, { estado: "erro", erro: e instanceof Error ? e.message : "Não foi possível enviar o arquivo." })
+        }
+      }
+      if (ultimo) {
+        const andou = await concluir(qual, ultimo, direto)
+        if (!andou || direto) toast.success(avisoDoFim(qual, deu, direto))
+        if (deu === itens.length) fechar(qual)
+      } else if (itens.length > 1) {
+        toast.error("Nenhum arquivo foi enviado. Veja o motivo de cada um.")
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível enviar o arquivo.")
     } finally {
-      setEnviando(null)
+      setTrabalhando(null)
       const input = arquivoRef.current[qual]
       if (input) input.value = ""
     }
@@ -285,14 +408,49 @@ export function ArquivosDaGravacao({
     )
   }
 
+  // A lista do que está subindo (ou subiu, ou falhou), um por arquivo ou link.
+  const listaDaFila = (qual: TrocaNoAgora) => fila[qual].length > 0 && (
+    <ul className={styles.fila} aria-label="Envios" aria-live="polite">
+      {fila[qual].map((i) => (
+        <li key={i.chave} className={styles.filaItem} data-estado={i.estado}>
+          <div className={styles.filaTopo}>
+            <span className={styles.filaNome} title={i.nome}>
+              {i.estado === "ok" ? <CheckCircle2 aria-hidden /> : i.estado === "erro" ? <AlertCircle aria-hidden /> : i.estado === "subindo" ? <Loader2 className="animate-spin" aria-hidden /> : <Circle aria-hidden />}
+              <span className="truncate">{i.nome}</span>
+            </span>
+            <span className={styles.filaSituacao}>{i.estado === "subindo" && i.pct > 0 ? `${i.pct}%` : SITUACAO_NA_FILA[i.estado]}</span>
+          </div>
+          {(i.estado === "subindo" || i.estado === "fila") && (
+            <div className={styles.barra} role="progressbar" aria-label={`Envio de ${i.nome}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={i.pct}>
+              <span style={{ width: `${i.pct}%` }} />
+            </div>
+          )}
+          {i.erro && <span className={styles.filaErro}>{i.erro}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+
   // "Enviar arquivo" | "Colar link": as abas da janela de envio de Demandas.
   const campoDeEnvio = (item: ItemDosArquivos) => {
     const qual = item.qual
     const porta = onEnviarArquivo ? portas[qual] : "link"
-    const enviandoAqui = enviando?.qual === qual ? enviando : null
-    const podeCancelar = !!item.midia || !item.agora
+    const aqui = trabalhando === qual
+    // Trocar um vídeo é um por um; adicionar, quantos quiser.
+    const varios = !(qual === "video" && trocando)
+    const podeCancelar = !!item.midia || !item.agora || (qual === "video" && finalDireto)
+    const rotuloLink = qual === "brutos" ? "Links dos brutos (drive)" : "Links do vídeo final"
     return (
       <div className={styles.anexar}>
+        {qual === "video" && item.finalDireto && !trocando && (
+          <label className={styles.finalDireto}>
+            <input type="checkbox" checked={finalDireto} disabled={ocupado} onChange={(e) => setFinalDireto(e.target.checked)} />
+            <span>
+              <strong>Estou enviando os arquivos finais, sem os brutos.</strong>{" "}
+              Os brutos ficam como pulados e a gravação vai direto para Para enviar ao cliente.
+            </span>
+          </label>
+        )}
         {onEnviarArquivo && (
           <div className={surface.segmented} style={{ margin: 0 }}>
             <button type="button" aria-pressed={porta === "arquivo"} disabled={ocupado} onClick={() => setPortas((p) => ({ ...p, [qual]: "arquivo" }))}>Enviar arquivo</button>
@@ -305,46 +463,93 @@ export function ArquivosDaGravacao({
               ref={(el) => { arquivoRef.current[qual] = el }}
               type="file"
               accept="video/*"
+              multiple={varios}
               className="hidden"
               aria-label={`Arquivo: ${item.rotulo}`}
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) void enviarArquivo(qual, f) }}
+              onChange={(e) => void enviarArquivos(qual, Array.from(e.target.files ?? []))}
             />
-            {enviandoAqui ? (
-              <div className={surface.fileRow} role="status" aria-live="polite">
-                <span className={surface.fileBadge}><Loader2 className="w-4 h-4 animate-spin" aria-hidden /></span>
-                <span className={surface.fileName}>
-                  <span>{enviandoAqui.nome}</span>
-                  <span>Enviando… {enviandoAqui.pct}%</span>
-                </span>
-              </div>
-            ) : (
-              <button type="button" className={surface.dropzone} onClick={() => arquivoRef.current[qual]?.click()} disabled={ocupado}>
+            {!aqui && (
+              <button
+                type="button"
+                className={cn(surface.dropzone, arrastando === qual && styles.arrastando)}
+                onClick={() => arquivoRef.current[qual]?.click()}
+                disabled={ocupado}
+                onDragOver={(e) => { if (ocupado) return; e.preventDefault(); setArrastando(qual) }}
+                onDragLeave={() => setArrastando(null)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setArrastando(null)
+                  if (ocupado) return
+                  const soltos = Array.from(e.dataTransfer.files)
+                  const videosSoltos = soltos.filter(ehArquivoDeVideo)
+                  if (videosSoltos.length < soltos.length) toast.error("Só vídeo entra aqui: mp4, mov, avi, webm ou mkv.")
+                  void enviarArquivos(qual, varios ? videosSoltos : videosSoltos.slice(0, 1))
+                }}
+              >
                 <Upload className="w-5 h-5" aria-hidden />
-                <span>Escolher arquivo</span>
-                <span className={surface.hint}>mp4, mov, avi, webm · até {LIMITE_VIDEO_NA_TELA_MB} MB</span>
+                <span>{varios ? "Escolher ou arrastar arquivos" : "Escolher arquivo"}</span>
+                <span className={surface.hint}>mp4, mov, avi, webm · até {LIMITE_VIDEO_NA_TELA_MB} MB {varios ? "cada · pode ser mais de um" : ""}</span>
               </button>
             )}
           </>
         ) : (
-          <div className="flex w-full flex-wrap gap-2">
-            <input
-              className={cn(surface.input, "flex-1 min-w-0")}
-              type="url"
-              inputMode="url"
-              aria-label={qual === "brutos" ? "Link dos brutos (drive)" : "Link do vídeo final"}
-              placeholder={qual === "brutos" ? "Link dos brutos (drive)" : "Link do vídeo final"}
+          <div className="flex w-full flex-col gap-2">
+            <textarea
+              className={cn(surface.input, styles.linksColados)}
+              rows={varios ? 3 : 1}
+              aria-label={rotuloLink}
+              placeholder={varios ? `${rotuloLink}, um por linha` : "Link do vídeo final"}
               value={links[qual]}
+              disabled={aqui}
               onChange={(e) => setLinks((l) => ({ ...l, [qual]: e.target.value }))}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void salvarLink(qual) } }}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !varios)) { e.preventDefault(); void salvarLinks(qual) } }}
             />
-            <button type="button" className={surface.btnPrimary} onClick={() => void salvarLink(qual)} disabled={ocupado || !links[qual].trim()}>
-              {salvando === qual ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null}Salvar
-            </button>
+            <div className="flex justify-end">
+              <button type="button" className={surface.btnPrimary} onClick={() => void salvarLinks(qual)} disabled={ocupado || !links[qual].trim()}>
+                {aqui ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null}Salvar
+              </button>
+            </div>
           </div>
         )}
-        {podeCancelar && !enviandoAqui && (
+        {listaDaFila(qual)}
+        {podeCancelar && !aqui && (
           <button type="button" className={surface.linkBtn} onClick={() => fechar(qual)} disabled={ocupado}>Cancelar</button>
         )}
+      </div>
+    )
+  }
+
+  // Os brutos que chegaram, um por linha: abrir, baixar o subido e tirar.
+  const linhaDoBruto = (b: VideoParaMostrar, item: ItemDosArquivos, mandar: boolean, sozinho: boolean) => {
+    const noNuflow = videoNoNuflow(b.url)
+    const nome = b.nomeArquivo?.trim() || (noNuflow ? "Arquivo enviado" : hostDe(b.url))
+    const detalhe = noNuflow ? "subido no NuFlow" : b.nomeArquivo ? hostDe(b.url) : "link"
+    // Sem edição, os brutos são o vídeo final: o que é o link final toca.
+    const toca = item.rotulo === "Brutos e vídeo final" && mesmoLink(b.url, job.linkFinal)
+    // Um só: o nome da linha ("Abrir Brutos"); vários: o de cada arquivo.
+    const rotulo = sozinho ? item.rotulo : nome
+    return (
+      <div key={b.id ?? b.url} className={cn(surface.fileRow, "w-full")}>
+        <span className={surface.fileBadge}>{toca ? <Film className="w-4 h-4" aria-hidden /> : <FolderOpen className="w-4 h-4" aria-hidden />}</span>
+        <span className={surface.fileName}>
+          <span title={b.url}>{nome}</span>
+          <span>{detalhe}</span>
+        </span>
+        <span className={surface.fileActions}>
+          {toca && (
+            <button type="button" onClick={() => setLightbox({ videos: paraLightbox([b]), inicio: 0 })} title="Tocar" aria-label={`Tocar ${rotulo}`} className={surface.iconBtn}><Play aria-hidden /></button>
+          )}
+          {noNuflow && (
+            <a href={paraDownload(b.originalUrl ?? b.url) ?? b.url} target="_blank" rel="noopener noreferrer"
+              title={b.originalUrl ? "Baixar original" : "Baixar"} aria-label={`Baixar ${rotulo}`} className={surface.iconBtn}><Download aria-hidden /></a>
+          )}
+          <a href={b.url} target="_blank" rel="noopener noreferrer" title="Abrir" aria-label={`Abrir ${rotulo}`} className={surface.iconBtn}><ExternalLink aria-hidden /></a>
+          {mandar && onRemoverVideo && !toca && (
+            <button type="button" className={surface.linkBtn} data-perigo disabled={ocupado} onClick={() => void removerVideo(b, "brutos")}>
+              {removendo === (b.id ?? b.url) ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null}Tirar
+            </button>
+          )}
+        </span>
       </div>
     )
   }
@@ -353,7 +558,7 @@ export function ArquivosDaGravacao({
   // play abre o lightbox; embaixo de cada uma, baixar, trocar e tirar.
   const linhaDosVideos = (item: ItemDosArquivos) => {
     const mandar = podeEditar && item.podeMandar
-    const campoAberto = mandar && abertos.video
+    const campoAberto = (mandar && abertos.video) || comFila("video")
     const situacao = videos.length > 1 ? `${videos.length} vídeos` : item.situacao
     return (
       <li key="video" className={styles.itemArquivo} data-estado={item.estado}>
@@ -381,6 +586,12 @@ export function ArquivosDaGravacao({
             </>
           )}
         />
+        {/* O vídeo já está no card e os brutos não vieram: dá para dizer que ele é o final. */}
+        {podeEditar && item.finalDireto && !campoAberto && (
+          <button type="button" className={cn(surface.linkBtn, "self-start")} disabled={ocupado} onClick={() => void pularOsBrutos()}>
+            {trabalhando === "video" ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null}Este já é o final: pular os brutos
+          </button>
+        )}
         {campoAberto ? (
           <>
             <span className={surface.hint}>{trocando ? `Trocar “${nomeDoVideo(trocando)}”: o novo entra no lugar dele.` : "Outro vídeo: os que já estão continuam."}</span>
@@ -398,21 +609,32 @@ export function ArquivosDaGravacao({
   const linha = (item: ItemDosArquivos) => {
     if (item.qual === "video" && !item.midia?.antigo && videos.length > 0) return linhaDosVideos(item)
     const mandar = podeEditar && item.podeMandar
-    const campoAberto = mandar && (abertos[item.qual] || (item.agora && !item.midia))
+    // O vídeo final direto abre a linha do vídeo mesmo antes da edição.
+    const direto = podeEditar && !!item.finalDireto && item.qual === "video"
+    const campoAberto = (mandar && (abertos[item.qual] || (item.agora && !item.midia))) || (direto && !!abertos.video) || comFila(item.qual)
+    // Os brutos que chegaram, todos (cada envio vira um registro do card).
+    const brutos = item.qual === "brutos" && !item.midia?.antigo ? brutosDoCard : []
+    const situacao = brutos.length > 1 ? `${brutos.length} arquivos` : item.situacao
     return (
       <li key={`${item.qual}-${item.rotulo}`} className={styles.itemArquivo} data-estado={item.estado}>
         <div className={styles.itemTopo}>
           <span className={styles.entregaRotulo}>{ICONE_DO_ESTADO[item.estado]}{item.rotulo}</span>
           <span className="flex items-center gap-3">
-            <span className={surface.hint}>{item.situacao}</span>
+            <span className={surface.hint}>{situacao}</span>
             {mandar && !campoAberto && (
               <button type="button" className={surface.linkBtn} onClick={() => setAbertos((a) => ({ ...a, [item.qual]: true }))} disabled={ocupado}>
-                {item.midia ? "Trocar" : "Adicionar"}
+                {item.midia ? "Adicionar mais" : "Adicionar"}
               </button>
             )}
           </span>
         </div>
-        {item.midia && oQueChegou(item)}
+        {brutos.length > 0 ? brutos.map((b) => linhaDoBruto(b, item, mandar, brutos.length === 1)) : item.midia && oQueChegou(item)}
+        {direto && !campoAberto && (
+          <button type="button" className={cn(surface.linkBtn, "self-start")} disabled={ocupado}
+            onClick={() => { setTrocando(null); setFinalDireto(true); setAbertos((a) => ({ ...a, video: true })) }}>
+            <Upload className="w-3.5 h-3.5" aria-hidden />Enviar o vídeo final direto, sem os brutos
+          </button>
+        )}
         {campoAberto && campoDeEnvio(item)}
       </li>
     )

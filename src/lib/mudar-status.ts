@@ -3,7 +3,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { videomakerPedeNota } from "@/lib/videomaker-pede-nota"
 import { STATUS_PARA_COLUNA } from "@/lib/status"
-import { materialChegouAgora } from "@/lib/etapas-da-gravacao"
+import { OBSERVACAO_DO_FINAL_DIRETO, materialChegouAgora } from "@/lib/etapas-da-gravacao"
 import { avisarEntregaDoVideomaker } from "@/lib/avisos-entrega-videomaker"
 import { avisarGravacao } from "@/lib/avisos-gravacao"
 import { eventoDaMudanca } from "@/lib/avisos-gravacao-textos"
@@ -69,7 +69,13 @@ export async function mudarStatus(session: SessaoParaStatus, id: string, body: a
   // saíssem na empresa da executora, a dona pararia de receber os próprios
   // avisos e a NF de um videomaker nasceria na empresa errada.
   const organizacaoId = acesso.donaId
-  const { statusInterno, observacao } = body
+  const { statusInterno } = body
+  // O vídeo final direto, sem brutos (10/12/2026): a guarda confere, e o
+  // histórico leva a marca de que os brutos foram pulados de propósito.
+  const finalDireto = body.finalDireto === true
+  const observacao: string | undefined = finalDireto
+    ? [OBSERVACAO_DO_FINAL_DIRETO, body.observacao].filter(Boolean).join(" ")
+    : body.observacao
   // Sanitiza origem para valores válidos do enum OrigemHistorico
   const ORIGENS_VALIDAS = ["manual", "automacao", "ia", "whatsapp", "kanban"]
   const origemRaw = (body.origem as string) || "manual"
@@ -141,7 +147,7 @@ export async function mudarStatus(session: SessaoParaStatus, id: string, body: a
       linkFinal: demandaAtual.linkFinal,
       motivoImpedimento: demandaAtual.motivoImpedimento,
     },
-    entrada: { linkBrutos: body.linkBrutos, linkFinal: body.linkFinal, observacao },
+    entrada: { linkBrutos: body.linkBrutos, linkFinal: body.linkFinal, observacao: body.observacao, finalDireto },
   })
 
   if (!veredito.ok) {

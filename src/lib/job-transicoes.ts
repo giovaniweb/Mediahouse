@@ -65,6 +65,7 @@ import type { StatusInterno } from "@prisma/client"
 import { STATUS_PARA_COLUNA, TRANSICOES_VALIDAS } from "./status"
 import { podePermissao, type MapaPermissoes } from "./permissoes"
 import type { PapelNoCard } from "./compartilhamento"
+import { STATUS_DO_FINAL_DIRETO, esperaMaterial, temBrutos as cardTemBrutos } from "./etapas-da-gravacao"
 
 /** Motivo da recusa, para a rota escolher o HTTP e a tela escolher a frase. */
 export type CodigoRecusa =
@@ -208,7 +209,17 @@ export function podeTransicionar(entrada: {
   usuario: ActorTransicao
   demanda: JobTransicao
   /** Campos que chegam no mesmo PATCH e satisfazem precondição. */
-  entrada?: { linkBrutos?: string | null; linkFinal?: string | null; observacao?: string | null }
+  entrada?: {
+    linkBrutos?: string | null
+    linkFinal?: string | null
+    observacao?: string | null
+    /**
+     * "Estou enviando os arquivos finais" (Giovani, 10/12/2026): o vídeo final
+     * sem brutos, do agendado direto para Para enviar ao cliente. Ver
+     * STATUS_DO_FINAL_DIRETO em lib/etapas-da-gravacao.ts.
+     */
+    finalDireto?: boolean
+  }
 }): ResultadoTransicao {
   const { statusAtual, novoStatus, usuario, demanda } = entrada
   const corpo = entrada.entrada ?? {}
@@ -337,6 +348,16 @@ export function podeTransicionar(entrada: {
   }
   if (alvo === "impedimento" && !corpo.observacao && !demanda.motivoImpedimento) {
     return { ok: false, codigo: "precondicao", motivo: "Motivo do impedimento obrigatório.", avisos }
+  }
+  // O vídeo final direto (10/12/2026). É regra nova, mas só para quem a pede:
+  // sem `finalDireto` no corpo, nada muda. A autoridade já passou acima — o
+  // videomaker não chega a `aprovado`, e o espelho também não.
+  if (corpo.finalDireto) {
+    const recusa = (motivo: string): ResultadoTransicao => ({ ok: false, codigo: "precondicao", motivo, avisos })
+    if (alvo !== STATUS_DO_FINAL_DIRETO) return recusa("O vídeo final direto leva a gravação para Para enviar ao cliente.")
+    if (!esperaMaterial({ statusInterno: statusAtual })) return recusa("O vídeo final direto só vale enquanto a gravação espera o material.")
+    if (cardTemBrutos(demanda)) return recusa("Os brutos já chegaram: o vídeo final segue pela edição.")
+    if (!demanda.linkFinal && !corpo.linkFinal) return recusa("Envie o vídeo final antes de pular os brutos.")
   }
 
   // ── 5. Sequência: observa, não recusa ──────────────────────────────────────

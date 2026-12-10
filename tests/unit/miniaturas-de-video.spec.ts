@@ -114,7 +114,8 @@ describe("no bloco \"Arquivos\": as miniaturas do vídeo final", () => {
     expect(html).toContain("Vídeos finais")
     expect(html).toContain("2 vídeos")
     expect(html.match(/>Trocar</g)?.length).toBeGreaterThanOrEqual(2)
-    expect(html.match(/Tirar</g)).toHaveLength(2)
+    // Dois vídeos e o bruto do card, que também sai com "Tirar" (10/12/2026).
+    expect(html.match(/Tirar</g)).toHaveLength(3)
     expect(html).toContain("Adicionar outro vídeo")
     expect(html.match(/download=1/g)).toHaveLength(2)
   })

@@ -102,8 +102,8 @@ export function FichaDoJob({
   onTrocarVideomaker?: (valor: string) => Promise<void>
   /** Abre o "Enviar para um WhatsApp" do link de entrega, no passo "Enviar ao cliente". */
   onEnviarWhatsapp?: () => void
-  /** Grava os campos do passo (se houver) e muda o status. */
-  onAvancar: (statusInterno: string, patch?: Record<string, unknown>) => Promise<void>
+  /** Grava os campos do passo (se houver) e muda o status; `finalDireto` pula os brutos. */
+  onAvancar: (statusInterno: string, patch?: Record<string, unknown>, extra?: { finalDireto?: boolean }) => Promise<void>
   onConfirmarVideomaker: (aceite: boolean) => void
   /** Recarrega o card depois de agir na nota. */
   onAtualizar: () => Promise<unknown> | void
@@ -111,10 +111,10 @@ export function FichaDoJob({
   onEnviarArquivo?: (tipo: "brutos" | "final", file: File, onProgress: (pct: number) => void) => Promise<string>
   /** Garante o link público e devolve o token (o vídeo subido abre com ele). */
   onLinkPublico?: () => Promise<string | null>
-  /** Registra um link colado como vídeo do card (vira Arquivo). */
-  onRegistrarVideo?: (url: string) => Promise<void>
-  /** Tira um vídeo do card (o registro; ou o linkFinal, no link antigo sem registro). */
-  onRemoverVideo?: (arquivoId: string | null) => Promise<void>
+  /** Registra um link colado como vídeo (ou bruto) do card (vira Arquivo). */
+  onRegistrarVideo?: (url: string, tipo?: "final" | "brutos") => Promise<void>
+  /** Tira um vídeo (ou bruto) do card (o registro; ou o link do card, no link antigo sem registro). */
+  onRemoverVideo?: (arquivoId: string | null, tipo?: "final" | "brutos") => Promise<void>
   /** Os documentos do card, com o "Anexar", no fim do bloco "Arquivos". */
   documentos?: ReactNode
   /** Linha final (de quem é a vez). A etapa já está na trilha. */
