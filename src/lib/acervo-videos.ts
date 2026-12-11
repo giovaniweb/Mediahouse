@@ -137,3 +137,30 @@ export function empresaDoTokenPublico(token: string | null | undefined): string 
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null
   return cfg.organizacaoId
 }
+
+// ── Item "Catálogo de vídeos" no menu (pedido do Giovani, 11/12/2026) ──────
+//
+// Sem o link à mão ele não tinha como abrir o catálogo. O endereço é montado
+// AQUI, no servidor, e só sai em /api/me para quem é da empresa dona do token:
+// nas outras empresas a resposta não traz nada, e o token nunca chega ao
+// navegador delas. Não depende do módulo `acervo` (a tela /acervo do painel),
+// que continua desligado: o item abre a página pública.
+
+/**
+ * Quem vê o item: membro da empresa dona do link, com papel que vê o acervo
+ * (videomaker não vê) e que enxerga a seção Audiovisual do menu pela mesma
+ * conta de `acessoDasAreas` (gestão, sem área marcada ou com audiovisual).
+ * Devolve o caminho `/v/<token>`, ou null.
+ */
+export function linkDoCatalogoPublico(quem: {
+  organizacaoId: string | null | undefined
+  papel: string | null | undefined
+  areas?: string[] | null
+}): string | null {
+  const cfg = linkPublicoConfigurado()
+  if (!cfg || !quem.organizacaoId || quem.organizacaoId !== cfg.organizacaoId) return null
+  if (!papelVeAcervo(quem.papel)) return null
+  const areas = quem.areas ?? []
+  const veAudiovisual = ["admin", "gestor"].includes(quem.papel!) || areas.length === 0 || areas.includes("audiovisual")
+  return veAudiovisual ? `/v/${cfg.token}` : null
+}

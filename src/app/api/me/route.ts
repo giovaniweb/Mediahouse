@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { permissaoEfetiva } from "@/lib/permissoes"
 import { getOrgId } from "@/lib/org"
 import { modulosDaOrganizacao } from "@/lib/modulos-org"
+import { linkDoCatalogoPublico } from "@/lib/acervo-videos"
 
 // GET /api/me — retorna dados do usuário logado + permissões
 export async function GET() {
@@ -81,5 +82,8 @@ export async function GET() {
     membership: organizacoes[0] ?? null,
     permissoes,
     modulos,
+    // Endereço do catálogo público (/v/<token>) só para quem é da empresa dona;
+    // nas outras empresas vem null e o token não sai daqui.
+    catalogoPublico: linkDoCatalogoPublico({ organizacaoId, papel: membro?.papel, areas: membro?.areas }),
   })
 }
