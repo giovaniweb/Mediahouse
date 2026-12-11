@@ -137,6 +137,20 @@ describe("aprovação do cliente conclui a produção", () => {
     expect((await ler(aprovada)).producaoConcluidaEm).toEqual(data)
   })
 
+  it("cancelada e depois reaberta como aprovada ou entregue: a data é gravada", async () => {
+    const paraPostar = await card({ statusInterno: "editando", statusVisivel: "edicao" })
+    await db.demanda.update({ where: { id: paraPostar }, data: { statusInterno: "encerrado", statusVisivel: "finalizado" } })
+    expect((await ler(paraPostar)).producaoConcluidaEm).toBeNull()
+    await db.demanda.update({ where: { id: paraPostar }, data: { statusInterno: "aprovado", statusVisivel: "para_postar" } })
+    expect((await ler(paraPostar)).producaoConcluidaEm).not.toBeNull()
+
+    // Reaberta sem mudar a coluna (os dois em Concluído).
+    const entregue = await card({ statusInterno: "editando", statusVisivel: "edicao" })
+    await db.demanda.update({ where: { id: entregue }, data: { statusInterno: "encerrado", statusVisivel: "finalizado" } })
+    await db.demanda.update({ where: { id: entregue }, data: { statusInterno: "entregue_cliente" } })
+    expect((await ler(entregue)).producaoConcluidaEm).not.toBeNull()
+  })
+
   it("rotina de prazos: aprovado não cobra quem produz; em edição, cobra", async () => {
     await db.organizacao.update({ where: { id: org }, data: { ativo: true, ambienteTeste: false } })
     const aprovada = await card()
