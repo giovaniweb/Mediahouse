@@ -30,6 +30,9 @@ export interface MeData {
   // Tipo do catálogo, e não a lista escrita à mão: módulo novo (cutflow, 30/09)
   // entra aqui sozinho, sem o menu deixar de reconhecê-lo.
   modulos: Record<Modulo, boolean>
+  /** Caminho do catálogo público de vídeos (/v/<token>). Só vem para quem é da
+   *  empresa dona do link; para todo o resto é null. */
+  catalogoPublico?: string | null
 }
 
 export function useMe() {

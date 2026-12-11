@@ -41,6 +41,8 @@ import {
   ChevronDown,
   Star,
   Flag,
+  Library,
+  ExternalLink,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { WhatsAppStatus } from "@/components/layout/WhatsAppStatus"
@@ -357,8 +359,25 @@ export function Sidebar() {
                       </Link>
                     )
                     }
+                    // Catálogo público de vídeos: o servidor só manda o endereço
+                    // para quem é da empresa dona do link (ver linkDoCatalogoPublico).
+                    // Abre em aba nova, fora do painel, como o cliente vê.
+                    const catalogo = section.label === "Audiovisual" ? me?.catalogoPublico : null
                     return <>
                       {mainItems.map(renderItem)}
+                      {catalogo && (
+                        <a
+                          href={catalogo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors text-zinc-400 hover:text-white hover:bg-zinc-800"
+                        >
+                          <Library className="w-4 h-4 flex-shrink-0" />
+                          <span className="flex-1">Catálogo de vídeos</span>
+                          <ExternalLink className="w-3.5 h-3.5 flex-shrink-0 opacity-60" aria-hidden="true" />
+                          <span className="sr-only">(abre em nova aba)</span>
+                        </a>
+                      )}
                       {teamItems.length > 0 && <details open={teamItems.some(item => isItemActive(item.href))} className="group/team">
                         <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-md px-3 py-2 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-white focus-visible:outline-2 focus-visible:outline-violet-400">
                           <Users className="h-4 w-4 shrink-0" />
