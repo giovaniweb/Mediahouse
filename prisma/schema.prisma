@@ -668,6 +668,12 @@ model Demanda {
 
   // Controle de limpeza pós-finalização
   finalizadaEm        DateTime? // setado automaticamente quando statusVisivel = "finalizado"
+  // Quando a produção terminou: a aprovação do cliente (entrada em Para Postar
+  // ou Concluído). Gravada e limpa por gatilho no banco quando statusVisivel
+  // muda (migration 20261210000000_producao_concluida). Relatórios e
+  // produtividade contam a entrega por ela; a postagem segue no quadro sem
+  // pesar como pendência da produção.
+  producaoConcluidaEm DateTime?
   limpezaNotificadaEm DateTime? // quando foi enviado aviso de 20 dias
   limpezaExecutadaEm  DateTime? // quando foi removida a referência de brutos
 
@@ -747,6 +753,7 @@ model Demanda {
   @@unique([organizacaoId, codigo])
   @@index([organizacaoId])
   @@index([organizacaoId, statusVisivel])
+  @@index([organizacaoId, area, producaoConcluidaEm])
   @@index([mcpTokenId])
   @@map("demandas")
 }

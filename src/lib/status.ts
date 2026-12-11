@@ -96,6 +96,26 @@ export const TRANSICOES_VALIDAS: Partial<Record<StatusInterno, StatusInterno[]>>
 // ele o card pulsava vermelho na coluna Concluído).
 export const STATUS_PRAZO_PAUSADO = ["aprovacao", "para_postar", "finalizado"]
 
+// ── Produção concluída ──────────────────────────────────────────────────────
+// Aprovado pelo cliente = produção concluída (Giovani, 10/12/2026): "Quando o
+// cliente aprova o vídeo, ele já tem que sair da nossa responsabilidade. Aí
+// pode ficar ali para postar, o tanto que for, mas já deu como concluído."
+//
+// A partir de Para Postar o card é da postagem (ou da gestão, que envia ao
+// cliente, nas gravações externas), não de quem produz. A data é
+// `producaoConcluidaEm`, gravada por gatilho no banco quando o card entra
+// nestas colunas e limpa quando volta para a produção (migration
+// 20261210000000_producao_concluida).
+export const COLUNAS_PRODUCAO_CONCLUIDA: StatusVisivel[] = ["para_postar", "finalizado"]
+
+/** O card já saiu da produção: aprovado, para postar ou concluído. */
+export function producaoConcluida(d: { statusVisivel?: string | null }): boolean {
+  return (COLUNAS_PRODUCAO_CONCLUIDA as string[]).includes(d.statusVisivel ?? "")
+}
+
+/** Filtro Prisma da produção em aberto — o que ainda pesa para quem produz. */
+export const PRODUCAO_EM_ABERTO = { statusVisivel: { notIn: COLUNAS_PRODUCAO_CONCLUIDA } }
+
 /**
  * Regra única de atraso — usada pelo card e pela ordenação do kanban.
  *

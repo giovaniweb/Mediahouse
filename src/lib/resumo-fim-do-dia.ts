@@ -21,7 +21,7 @@ import { comOrg } from "@/lib/org-contexto"
 import { criarSaida } from "@/lib/whatsapp-outbox"
 import { telefoneCompleto } from "@/lib/whatsapp-identidade"
 import { dataEmSaoPaulo } from "@/lib/datas"
-import { COLUNAS_LABEL, STATUS_PARA_COLUNA } from "@/lib/status"
+import { COLUNAS_LABEL, STATUS_PARA_COLUNA, STATUS_PRAZO_PAUSADO } from "@/lib/status"
 import { ehSetor, type Preferencia, type Setor } from "@/lib/avisos-categorias"
 import { ondeEDoSetor, ondeEstaNoCard } from "@/lib/preferencias-aviso"
 import { oQueOUsuarioVe } from "@/lib/escopo-demanda"
@@ -138,7 +138,7 @@ async function dadosDaPessoa(tx: Tx, org: string, p: { id: string; nome: string;
     select: { ...sel, statusInterno: true }, orderBy: { updatedAt: "asc" }, take: 50,
   })
   const atrasados = await tx.demanda.findMany({
-    where: { ...base, dataLimite: { lt: inicio }, statusVisivel: { not: "finalizado" }, statusInterno: { notIn: FORA_DO_QUADRO } },
+    where: { ...base, dataLimite: { lt: inicio }, statusVisivel: { notIn: STATUS_PRAZO_PAUSADO as never[] }, statusInterno: { notIn: FORA_DO_QUADRO } },
     select: sel, orderBy: { dataLimite: "asc" }, take: 50,
   })
   const novos = await tx.demanda.findMany({ where: { ...base, createdAt: { gte: inicio } }, select: sel, orderBy: { createdAt: "desc" }, take: 50 })

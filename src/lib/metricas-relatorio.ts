@@ -2,6 +2,7 @@ import { snapshotOperacionalSchema } from "@/lib/metricas-contrato"
 import { prisma } from "@/lib/prisma"
 import { diariasDaEmpresa } from "@/lib/videomaker-vinculo"
 import { inicioDoDia } from "@/lib/datas"
+import { PRODUCAO_EM_ABERTO, STATUS_PRAZO_PAUSADO } from "@/lib/status"
 import { metricasOperacionais } from "@/lib/metricas-operacionais"
 import type { RecorteMetricas } from "@/lib/metricas-recorte"
 export async function metricasRelatorio(organizacaoId: string, recorte: RecorteMetricas, financeiro: boolean) {
@@ -14,8 +15,9 @@ export async function metricasRelatorio(organizacaoId: string, recorte: RecorteM
     aguardandoAprovacao,
     emEdicao,
   ] = await Promise.all([
-    prisma.demanda.count({ where: { area, organizacaoId,prioridade: "urgente", statusVisivel: { notIn: ["finalizado"] } } }),
-    prisma.demanda.count({ where: { area, organizacaoId,dataLimite: { lt: inicioDoDia() }, statusVisivel: { notIn: ["finalizado"] } } }),
+    prisma.demanda.count({ where: { area, organizacaoId,prioridade: "urgente", ...PRODUCAO_EM_ABERTO } }),
+    // Mesma regra do card e do dashboard: prazo suspenso na aprovação e depois dela.
+    prisma.demanda.count({ where: { area, organizacaoId,dataLimite: { lt: inicioDoDia() }, statusVisivel: { notIn: STATUS_PRAZO_PAUSADO as never[] } } }),
     prisma.demanda.count({ where: { area, organizacaoId,statusInterno: { in: ["aguardando_aprovacao_interna", "urgencia_pendente_aprovacao"] } } }),
     prisma.demanda.count({ where: { area, organizacaoId,statusInterno: { in: ["editor_atribuido", "fila_edicao", "editando"] } } }),
   ])
@@ -96,8 +98,8 @@ export async function metricasRelatorio(organizacaoId: string, recorte: RecorteM
       organizacaoId,
       videomakerId: { not: null },
       OR: [
-        { statusVisivel: "finalizado", finalizadaEm: { gte: deDate, lt: ateDate } },
-        { statusVisivel: { notIn: ["finalizado"] } },
+        { producaoConcluidaEm: { gte: deDate, lt: ateDate } },
+        PRODUCAO_EM_ABERTO,
       ],
     },
     _count: { id: true },
@@ -139,7 +141,7 @@ export async function metricasRelatorio(organizacaoId: string, recorte: RecorteM
         where: {
           area,
           organizacaoId,
-          statusVisivel: "finalizado", finalizadaEm: { gte: inicio, lt: fim },
+          producaoConcluidaEm: { gte: inicio, lt: fim },
         },
       }),
     ])

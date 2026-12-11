@@ -8,7 +8,7 @@ import { vinculosDaEmpresa } from "@/lib/editor-vinculo"
 import { calcularCargaTotal, avaliarSobrecarga } from "@/lib/peso-demanda"
 import { getOrgId, semOrg } from "@/lib/org"
 import { inicioDoDia } from "@/lib/datas"
-import { STATUS_PRAZO_PAUSADO } from "@/lib/status"
+import { PRODUCAO_EM_ABERTO, STATUS_PRAZO_PAUSADO } from "@/lib/status"
 import { painelGrowth, painelSocial } from "@/lib/dashboard-departamento"
 import { lerDepartamento } from "@/lib/painel-departamento"
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       where: {
         area: "audiovisual", organizacaoId,
         prioridade: "urgente",
-        statusVisivel: { notIn: ["finalizado"] },
+        ...PRODUCAO_EM_ABERTO,
       },
     }),
     prisma.demanda.count({ where: { area: "audiovisual", organizacaoId, statusVisivel: "edicao" } }),
@@ -78,7 +78,8 @@ export async function GET(req: NextRequest) {
       where: { vinculos: { some: { organizacaoId, status: "ativo" } } },
       include: {
         demandas: {
-          where: { organizacaoId, area: "audiovisual", statusVisivel: { notIn: ["finalizado"] } },
+          // Carga do editor: aprovado pelo cliente já saiu da mão dele.
+          where: { organizacaoId, area: "audiovisual", ...PRODUCAO_EM_ABERTO },
           select: { pesoDemanda: true },
         },
       },

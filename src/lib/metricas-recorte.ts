@@ -52,4 +52,7 @@ export function recorteMetricas(sp: URLSearchParams, agora = new Date()): Recort
   return { versao: VERSAO_METRICAS, area, fuso: "America/Sao_Paulo", tipo, de, ate, inicio: faixa.gte!.toISOString(), fim: faixa.lt!.toISOString() }
 }
 export const faixaMetricas = (r: RecorteMetricas) => ({ gte: new Date(r.inicio), lt: new Date(r.fim) })
-export const filtroConcluidas = (organizacaoId: string, r: RecorteMetricas) => ({ organizacaoId, area: r.area, statusVisivel: "finalizado" as const, finalizadaEm: faixaMetricas(r) })
+/** Concluídas no período = produção concluída (aprovação do cliente) no período,
+ * não a chegada em Concluído: a postagem pode levar o tempo que for sem atrasar
+ * a entrega de quem produziu (10/12/2026). Reaberta para ajuste perde a data. */
+export const filtroConcluidas = (organizacaoId: string, r: RecorteMetricas) => ({ organizacaoId, area: r.area, producaoConcluidaEm: faixaMetricas(r) })
