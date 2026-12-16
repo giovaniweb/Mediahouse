@@ -11,6 +11,8 @@ import { emSegundoPlano } from "@/lib/notificar"
 import { resolverAlertas } from "@/lib/alertas"
 import { sendWhatsappMessage } from "@/lib/whatsapp"
 import type { FamiliaArte } from "@/lib/avisos-arte"
+import { STATUS_PARA_COLUNA } from "@/lib/status"
+import { arquivosDaVersaoReprovada, avisoDoAjuste, quemPediuOAjuste, resumoDoAjuste } from "@/lib/ajuste-da-entrega"
 
 export type AcaoAprovacao = "aprovar" | "feedback"
 
@@ -34,7 +36,7 @@ export async function responderAprovacao(p: {
 
   const demandaAntes = await prisma.demanda.findUnique({
     where: { id: aprovacao.demandaId },
-    select: { statusInterno: true, organizacaoId: true },
+    select: { statusInterno: true, organizacaoId: true, area: true },
   })
   if (!demandaAntes || demandaAntes.organizacaoId !== organizacaoId) {
     return { ok: false, erro: "Demanda não encontrada", http: 404 }
@@ -74,10 +76,42 @@ export async function responderAprovacao(p: {
       },
     })
   } else {
+    // Pedir ajuste devolve a peça para a Edição num passo só (lib/ajuste-da-
+    // entrega.ts). A versão reprovada sai das entregas do card: o arquivo fica
+    // no armazenamento e nesta aprovação (o "Comparar com a anterior" do link
+    // do cliente o mostra), mas deixa de ser o vídeo final do card — antes era
+    // preciso apagá-lo à mão para mandar a nova versão.
+    const ehVideo = demandaAntes.area !== "design"
+    const reprovada = await prisma.aprovacaoVideo.findUnique({ where: { id: aprovacao.id }, select: { urlVideo: true } })
+    const tirar = ehVideo && reprovada
+      ? arquivosDaVersaoReprovada(
+          await prisma.arquivo.findMany({
+            where: { demandaId: aprovacao.demandaId, tipoArquivo: "final" },
+            select: { id: true, tipoArquivo: true, url: true, originalUrl: true },
+          }),
+          reprovada.urlVideo,
+        )
+      : []
+    if (tirar.length > 0) {
+      await prisma.arquivo.deleteMany({ where: { id: { in: tirar }, demandaId: aprovacao.demandaId, tipoArquivo: "final" } })
+    }
+    // O vídeo final do card passa a ser o mais recente que sobrou (ou nenhum),
+    // a mesma conta do "Tirar" da ficha (rota upload-video).
+    const ultimoFinal = tirar.length > 0
+      ? await prisma.arquivo.findFirst({ where: { demandaId: aprovacao.demandaId, tipoArquivo: "final" }, orderBy: { sequencia: "desc" }, select: { url: true } })
+      : null
     await prisma.demanda.update({
       where: { id: aprovacao.demandaId },
-      data: { statusInterno: "ajuste_solicitado", statusVisivel: "aprovacao" },
+      data: {
+        statusInterno: "ajuste_solicitado",
+        statusVisivel: STATUS_PARA_COLUNA.ajuste_solicitado,
+        ...(tirar.length > 0 ? { linkFinal: ultimoFinal?.url ?? null } : {}),
+      },
     })
+    const pedido = comentario ?? "sem detalhe"
+    const volta = tirar.length > 0
+      ? "Voltou para Edição; a versão reprovada saiu das entregas (segue no histórico de versões)."
+      : "Voltou para Edição."
     await prisma.historicoStatus.create({
       data: {
         demandaId: aprovacao.demandaId,
@@ -86,8 +120,8 @@ export async function responderAprovacao(p: {
         statusNovo: "ajuste_solicitado",
         origem: "manual",
         observacao: usuario
-          ? `Ajuste pedido por ${usuario.nome}: ${comentario ?? "sem detalhe"}`
-          : `Feedback do cliente: ${comentario ?? "Ajuste solicitado"}`,
+          ? `Ajuste pedido por ${usuario.nome}: ${pedido} — ${volta}`
+          : `Feedback do cliente${aprovadoPor ? ` (${aprovadoPor})` : ""}: ${comentario ?? "Ajuste solicitado"} — ${volta}`,
       },
     })
     // Por dentro, o pedido de ajuste também é uma fala na Conversa: é onde quem
@@ -106,7 +140,9 @@ export async function responderAprovacao(p: {
       tipoAlerta: acao === "aprovar" ? "video_aprovado" : "ajuste_solicitado",
       mensagem: acao === "aprovar"
         ? usuario ? `✅ ${usuario.nome} aprovou a entrega.` : `✅ Vídeo aprovado pelo cliente${aprovadoPor ? ` (${aprovadoPor})` : ""}!`
-        : usuario ? `🔄 ${usuario.nome} pediu ajuste: "${comentario ?? "Sem comentário"}"` : `🔄 Cliente solicitou ajustes: "${comentario ?? "Sem comentário"}"`,
+        // Diz o que aconteceu com o card, não só o pedido: quem cuida do quadro
+        // lia "pediu ajuste" e não sabia se a peça já tinha voltado para alguém.
+        : `🔄 ${usuario ? usuario.nome : "O cliente"} pediu ajuste: "${resumoDoAjuste(comentario, 140) || "Sem comentário"}" — voltou para Edição.`,
       severidade: acao === "aprovar" ? "info" : "aviso",
     },
   })
@@ -122,24 +158,40 @@ export async function responderAprovacao(p: {
 
   if (demanda) {
     const titulo = `📋 *${demanda.codigo}* — ${demanda.titulo}`
+    const ehArte = demanda.area === "design"
+    const quemEdita = (ehArte ? demanda.designer?.nome : demanda.editor?.nome) ?? null
     const msgBase = acao === "aprovar"
       ? usuario
         ? `✅ *Entrega Aprovada!*\n\n${titulo}\n👤 Aprovado por: ${usuario.nome}\n\nMovido para *Para Postar*. Realize a postagem e finalize no sistema. 🎬`
         : `✅ *Vídeo Aprovado pelo Cliente!*\n\n${titulo}${aprovadoPor ? `\n👤 Aprovado por: ${aprovadoPor}` : ""}\n\nMovido para *Para Postar*. Realize a postagem e finalize no sistema. 🎬`
-      : usuario
-        ? `🔄 *Ajuste Pedido!*\n\n${titulo}\n👤 Pedido por: ${usuario.nome}\n💬 "${comentario ?? "Ajuste solicitado"}"\n\nPor favor, revise e reenvie.`
-        : `🔄 *Cliente Pediu Ajustes!*\n\n${titulo}\n💬 "${comentario ?? "Ajuste solicitado"}"\n\nPor favor, revise e reenvie.`
+      : avisoDoAjuste({
+          codigo: demanda.codigo, titulo: demanda.titulo, ehArte, quemEdita, comentario,
+          pedidoPor: usuario ? usuario.nome : quemPediuOAjuste(aprovadoPor), porDentro: !!usuario,
+        })
 
     const arte: FamiliaArte = acao === "aprovar" ? "aprovado" : "ajuste"
-    emSegundoPlano(() => notificarGestores(msgBase, demanda.organizacaoId, arte, demanda.id), "gestores-aprovacao")
+    // Uma mensagem por pessoa. Quem é gestor E edita recebia duas (a do editor
+    // ia com o card, a da gestão sem, e a fila não as via como a mesma), e quem
+    // respondeu por dentro recebia o eco da própria resposta.
+    const chave = (t: string) => t.replace(/\D/g, "").slice(-8)
+    const autor = usuario ? await prisma.usuario.findUnique({ where: { id: usuario.id }, select: { telefone: true } }).catch(() => null) : null
+    const jaVai = new Set<string>(autor?.telefone ? [chave(autor.telefone)] : [])
+    const quemFaz: { tel: string; rotulo: string }[] = []
+    // Quem faz a peça precisa saber do ajuste: o editor no vídeo, o designer na arte.
+    for (const [pessoa, rotulo] of [[demanda.editor, "wa-editor-aprovacao"], [demanda.designer, "wa-designer-aprovacao"]] as const) {
+      const tel = pessoa?.whatsapp || pessoa?.telefone
+      if (!tel || jaVai.has(chave(tel))) continue
+      jaVai.add(chave(tel))
+      quemFaz.push({ tel, rotulo })
+    }
+
+    emSegundoPlano(() => notificarGestores(msgBase, demanda.organizacaoId, arte, demanda.id, jaVai), "gestores-aprovacao")
     // A demanda mudou de estado — o que estava pendente por causa do estado
     // anterior deixa de valer. Sem isto o alerta ficava aberto para sempre.
     emSegundoPlano(() => resolverAlertas(demanda.organizacaoId, demanda.id), "resolver-alertas")
 
-    // Quem faz a peça precisa saber do ajuste: o editor no vídeo, o designer na arte.
-    for (const [quemFez, rotulo] of [[demanda.editor, "wa-editor-aprovacao"], [demanda.designer, "wa-designer-aprovacao"]] as const) {
-      const tel = quemFez?.whatsapp || quemFez?.telefone
-      if (tel) emSegundoPlano(() => sendWhatsappMessage(tel, msgBase, demanda.id, demanda.organizacaoId, { arte }), rotulo)
+    for (const { tel, rotulo } of quemFaz) {
+      emSegundoPlano(() => sendWhatsappMessage(tel, msgBase, demanda.id, demanda.organizacaoId, { arte }), rotulo)
     }
 
     const telVm = demanda.videomaker?.telefone
@@ -155,10 +207,14 @@ export async function responderAprovacao(p: {
   return { ok: true, status: novoStatus }
 }
 
-async function notificarGestores(mensagem: string, organizacaoId?: string | null, arte?: FamiliaArte, card?: string) {
+async function notificarGestores(mensagem: string, organizacaoId?: string | null, arte?: FamiliaArte, card?: string, pular?: Set<string>) {
   try {
     const gestores = await quemRecebeTudo(organizacaoId)
+    const vistos = new Set(pular ?? [])
     for (const g of gestores) {
+      const k = g.telefone?.replace(/\D/g, "").slice(-8)
+      if (!k || vistos.has(k)) continue
+      vistos.add(k)
       if (g.telefone) {
         await sendWhatsappMessage(g.telefone, mensagem, undefined, organizacaoId, { arte, aviso: "andamento", card }).catch(() => null)
       }

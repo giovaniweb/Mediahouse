@@ -117,9 +117,10 @@ describe("aprovar a entrega por dentro", () => {
     const res = await porDentro(demandaId, { acao: "feedback", token, comentario: "[0:12] tirar a logo antiga" })
     expect(res.status).toBe(200)
     const d = await db.demanda.findUniqueOrThrow({ where: { id: demandaId } })
-    expect(d).toMatchObject({ statusInterno: "ajuste_solicitado", statusVisivel: "aprovacao" })
+    // Volta para a Edição num passo só (16/12/2026), não fica parado em Aprovação.
+    expect(d).toMatchObject({ statusInterno: "ajuste_solicitado", statusVisivel: "edicao" })
     const h = await db.historicoStatus.findFirstOrThrow({ where: { demandaId, statusNovo: "ajuste_solicitado" } })
-    expect(h.observacao).toBe("Ajuste pedido por Nome solicitante: [0:12] tirar a logo antiga")
+    expect(h.observacao).toBe("Ajuste pedido por Nome solicitante: [0:12] tirar a logo antiga — Voltou para Edição.")
     const c = await db.comentario.findFirstOrThrow({ where: { demandaId } })
     expect(c).toMatchObject({ usuarioId: pessoas.solicitante, comentario: "Pediu ajuste: [0:12] tirar a logo antiga" })
     expect(await db.alertaIA.count({ where: { demandaId, tipoAlerta: "ajuste_solicitado" } })).toBe(1)
@@ -153,8 +154,8 @@ describe("aprovar a entrega por dentro", () => {
     const d = await db.demanda.findUniqueOrThrow({ where: { id: demandaId } })
     expect(d.statusInterno).toBe("ajuste_solicitado")
     const h = await db.historicoStatus.findFirstOrThrow({ where: { demandaId, statusNovo: "ajuste_solicitado" } })
-    expect(h).toMatchObject({ usuarioId: null, observacao: "Feedback do cliente: Trocar a música" })
-    expect(await db.alertaIA.findFirstOrThrow({ where: { demandaId } })).toMatchObject({ mensagem: '🔄 Cliente solicitou ajustes: "Trocar a música"' })
+    expect(h).toMatchObject({ usuarioId: null, observacao: "Feedback do cliente (Carol): Trocar a música — Voltou para Edição." })
+    expect(await db.alertaIA.findFirstOrThrow({ where: { demandaId } })).toMatchObject({ mensagem: '🔄 O cliente pediu ajuste: "Trocar a música" — voltou para Edição.' })
     // Cliente não é usuário: o ajuste dele fica no histórico, não vira fala na Conversa.
     expect(await db.comentario.count({ where: { demandaId } })).toBe(0)
   })
