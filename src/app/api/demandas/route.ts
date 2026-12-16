@@ -1,6 +1,7 @@
 import { filtroFilaTrabalho, estadoHistorico } from "@/lib/acervo-regras"
 import { numeroPagina } from "@/lib/publicacao-midia"
 import { NextRequest, NextResponse } from "next/server"
+import { ajusteEmAberto } from "@/lib/ajuste-da-entrega"
 import { auth } from "@/lib/auth"
 import { ehGestor } from "@/lib/papel"
 import { prisma } from "@/lib/prisma"
@@ -220,6 +221,9 @@ export async function GET(req: NextRequest) {
         // entre empresas, e esta lista é servida para os dois lados.
         compartilhamentos: { where: { revogadoEm: null }, select: SELECT_ESPELHO },
         _count: { select: { comentarios: true, arquivos: true } },
+        // A última versão enviada: se voltou com ajuste e o card está na edição,
+        // o quadro mostra o selo "Ajuste pedido" com o resumo (lib/ajuste-da-entrega).
+        aprovacoesVideo: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, comentario: true, aprovadoPor: true, updatedAt: true } },
         ...(comPagamento && {
           custos: { where: { organizacaoId }, select: { statusPagamento: true, pago: true } },
           notasFiscais: { select: { status: true } },
@@ -250,9 +254,9 @@ export async function GET(req: NextRequest) {
   //
   // O card de OUTRA empresa (espelho) sai pela lista branca: sem token, nota,
   // pagamento, cliente final, quem pediu nem os outros parceiros da dona.
-  const comEspelho = demandas.map(({ compartilhamentos, ...d }) => {
+  const comEspelho = demandas.map(({ compartilhamentos, aprovacoesVideo, ...d }) => {
     const espelho = espelhoDoCard(compartilhamentos, organizacaoId)
-    const card = { ...d, estadoHistorico: estadoHistorico(d.statusVisivel, d.finalizadaEm) }
+    const card = { ...d, estadoHistorico: estadoHistorico(d.statusVisivel, d.finalizadaEm), ajuste: ajusteEmAberto({ statusInterno: d.statusInterno, ultima: aprovacoesVideo[0] }) }
     if (d.organizacaoId === organizacaoId) return { ...card, espelho }
     return { ...projecaoDoEspelho(card, espelho?.contraparte ?? "Empresa parceira", { paraExecutor: !ehGestor(session) }), espelho }
   })

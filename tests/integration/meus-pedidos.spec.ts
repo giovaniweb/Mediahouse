@@ -27,7 +27,7 @@ beforeAll(async () => {
   await db.demanda.createMany({ data: [
     { ...card, codigo: `${p}-1`, titulo: "Em produção", solicitanteId: pessoas.lucas, statusInterno: "planejamento", statusVisivel: "producao" },
     { ...card, codigo: `${p}-2`, titulo: "Para aprovar", solicitanteId: pessoas.lucas, statusInterno: "revisao_pendente", statusVisivel: "aprovacao" },
-    { ...card, codigo: `${p}-5`, titulo: "Ajuste pedido", solicitanteId: pessoas.lucas, statusInterno: "ajuste_solicitado", statusVisivel: "aprovacao" },
+    { ...card, codigo: `${p}-5`, titulo: "Ajuste pedido", solicitanteId: pessoas.lucas, statusInterno: "ajuste_solicitado", statusVisivel: "edicao" },
     { ...card, codigo: `${p}-3`, titulo: "Entregue", solicitanteId: pessoas.lucas, statusInterno: "encerrado", statusVisivel: "finalizado", finalizadaEm: new Date() },
     { ...card, codigo: `${p}-4`, titulo: "Da outra pessoa", solicitanteId: pessoas.outra, statusInterno: "planejamento", statusVisivel: "producao" },
   ] })
@@ -56,7 +56,8 @@ describe("meus pedidos", () => {
     const porTitulo = Object.fromEntries(pedidos.map((x) => [x.titulo, x]))
     expect(porTitulo["Em produção"]).toMatchObject({ situacao: "Em produção", aberto: true, esperandoVoce: false })
     expect(porTitulo["Para aprovar"]).toMatchObject({ tom: "voce", esperandoVoce: true })
-    expect(porTitulo["Ajuste pedido"]).toMatchObject({ situacao: "Ajuste pedido, em correção", esperandoVoce: false })
+    // Desde 16/12/2026 a frase diz quando o ajuste foi pedido (lib/ajuste-da-entrega).
+    expect(porTitulo["Ajuste pedido"]).toMatchObject({ situacao: expect.stringMatching(/^Ajuste pedido em \d{2}\/\d{2}, em correção$/), esperandoVoce: false })
     expect(porTitulo["Entregue"]).toMatchObject({ situacao: "Entregue", aberto: false })
   })
 

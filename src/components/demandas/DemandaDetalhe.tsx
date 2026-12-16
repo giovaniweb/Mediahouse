@@ -18,6 +18,7 @@ import { enviarVideo } from "@/lib/upload-video"
 import { paraDownload } from "@/lib/midia-download"
 import { AprovacaoEntrega } from "@/components/aprovacao/AprovacaoEntrega"
 import { TextoComMomentos, irPara } from "@/components/aprovacao/Momentos"
+import { ajusteEmAberto } from "@/lib/ajuste-da-entrega"
 import {
   ArrowLeft, Calendar, Clock, ExternalLink, MessageCircle, Send, User,
   Video, Link2, CheckCircle2, Copy, Check, Pencil, Save, X, XCircle,
@@ -1261,8 +1262,10 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
   const ultimaEntrega = (data?.ultimaEntrega ?? null) as {
     token: string; status: string; comentario: string | null; aprovadoPor: string | null; updatedAt: string
   } | null
-  const ajusteNoTopo = demanda.statusInterno === "ajuste_solicitado" && ultimaEntrega?.status === "feedback_solicitado"
-    && ultimaEntrega.comentario ? ultimaEntrega : null
+  // O ajuste que espera a nova versão (lib/ajuste-da-entrega.ts): a mesma regra
+  // do selo no quadro. Vale também se alguém arrastou o card dentro da Edição.
+  const ajusteNoTopo = ajusteEmAberto({ statusInterno: demanda.statusInterno, ultima: ultimaEntrega })
+  const quemFazAPeca = ((isGrowth ? demanda.designer?.nome : demanda.editor?.nome) || demanda.responsavel?.nome || null) as string | null
   function irAoMomento(segundos: number) {
     setDetailTab("aprovacao")
     requestAnimationFrame(() => irPara(videoAprovacaoRef.current, segundos))
@@ -1366,11 +1369,19 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
         {ajusteNoTopo && (
           <section className={surface.ajustePedido} aria-label="Ajuste pedido">
             <strong>
-              Ajuste pedido {ajusteNoTopo.aprovadoPor ? `por ${ajusteNoTopo.aprovadoPor}` : "pelo cliente"}
-              {" · "}{format(new Date(ajusteNoTopo.updatedAt), "dd/MM 'às' HH:mm", { locale: ptBR })}
+              Ajuste pedido por {ajusteNoTopo.pedidoPor}
+              {" · "}{format(new Date(ajusteNoTopo.quando), "dd/MM 'às' HH:mm", { locale: ptBR })}
             </strong>
-            <p><TextoComMomentos texto={ajusteNoTopo.comentario!} onIr={isGrowth ? undefined : irAoMomento} /></p>
-            {!isGrowth && /\[\d/.test(ajusteNoTopo.comentario!) && <small>Toque no tempo para ver o momento no vídeo.</small>}
+            <p><TextoComMomentos texto={ajusteNoTopo.comentario} onIr={isGrowth ? undefined : irAoMomento} /></p>
+            {!isGrowth && /\[\d/.test(ajusteNoTopo.comentario) && <small>Toque no tempo para ver o momento no vídeo.</small>}
+            {/* O que falta, dito por extenso: quem cuida do quadro e quem faz a
+                peça leem a mesma frase (Giovani, 16/12/2026). */}
+            <p className={surface.ajusteFalta}>
+              <b>O que falta:</b>{" "}
+              {quemFazAPeca ? `${quemFazAPeca} mandar` : "mandar"} a nova versão{isGrowth ? " da arte" : " do vídeo"} com este ajuste.
+              {" "}A versão reprovada já saiu das entregas{isGrowth ? "" : " (fica em Aprovação, para comparar)"}.
+              {" "}Depois, {solicitanteNome} aprova ou pede outro ajuste.
+            </p>
           </section>
         )}
         {/* Gravação externa: a linha do tempo da ficha faz o papel desta faixa. */}
@@ -1383,7 +1394,7 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
           <div className={surface.nextActionRow}>
             {podeEnviarAgora && (
               <button type="button" className={surface.nextActionGo} data-principal onClick={() => abrirModalUpload("final")}>
-                <Send size={15} aria-hidden="true" /> {demanda.statusInterno === "ajuste_solicitado" ? "Enviar nova versão" : copy.sendApprovalButton}
+                <Send size={15} aria-hidden="true" /> {ajusteNoTopo || demanda.statusInterno === "ajuste_solicitado" ? "Enviar nova versão" : copy.sendApprovalButton}
               </button>
             )}
             {lugarDaAcao && detailTab !== lugarDaAcao && (

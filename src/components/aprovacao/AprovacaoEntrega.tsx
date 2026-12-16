@@ -49,9 +49,18 @@ interface VersaoAnterior {
   comentario: string | null
   status: string
   createdAt: string
+  /** Quando aquela versão foi respondida: a data do ajuste, se voltou com ele. */
+  updatedAt?: string
 }
 
-type Dados = { aprovacao: AprovacaoData; versaoAnterior: VersaoAnterior | null; urlDownload: string | null; expirado: boolean }
+type Dados = {
+  aprovacao: AprovacaoData
+  versaoAnterior: VersaoAnterior | null
+  urlDownload: string | null
+  expirado: boolean
+  /** 1 na primeira entrega, 2 na versão que responde ao primeiro ajuste… */
+  versao: number
+}
 
 /** Lê a aprovação pelo token — a mesma rota para o cliente e para a equipe. */
 export function useAprovacao(token: string | null | undefined) {
@@ -75,6 +84,7 @@ export function useAprovacao(token: string | null | undefined) {
           versaoAnterior: json.versaoAnterior ?? null,
           urlDownload: json.urlDownload ?? null,
           expirado: !!json.expirado,
+          versao: Number(json.versao) || 1,
         })
       } catch {
         if (vivo) setErro("Erro ao carregar a aprovação")
@@ -316,7 +326,7 @@ export function CorpoAprovacao({ token, modo, demandaId, podeDecidir = true, por
     )
   }
 
-  const { aprovacao, versaoAnterior, urlDownload, expirado } = dados
+  const { aprovacao, versaoAnterior, urlDownload, expirado, versao } = dados
   const pendente = aprovacao.status === "pendente"
   const decide = pendente && (modo === "cliente" || podeDecidir)
   const ehArte = aprovacao.demanda.area === "design"
@@ -407,6 +417,37 @@ export function CorpoAprovacao({ token, modo, demandaId, podeDecidir = true, por
         </div>
       )}
       {modo === "equipe" && <p className="text-xs text-zinc-500 mt-2">Esta é a versão que voltou. A nova sai em “Enviar nova versão”, no topo.</p>}
+    </div>
+  ) : null
+
+  // ── A versão nova de um ajuste ─────────────────────────────────────────────
+  // Quem pediu o ajuste recebia a nova versão igual à primeira, e ficava
+  // perdido: é a mesma? o que mudou? o que esperam de mim? (Giovani,
+  // 16/12/2026). Agora diz que é a versão nova, a qual ajuste ela responde e o
+  // que se espera: aprovar de novo ou pedir outro ajuste.
+  const respondeAjuste = versaoAnterior?.status === "feedback_solicitado" ? versaoAnterior : null
+  const novaVersao = respondeAjuste ? (
+    <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4 space-y-2" aria-label="Versão nova">
+      <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">
+        Versão {versao} · {pendente ? "nova, com o ajuste" : "respondeu ao ajuste"}
+      </p>
+      <p className="text-sm text-sky-100">
+        {modo === "cliente" ? "Esta é a versão nova, feita a partir do ajuste que você pediu" : "Esta é a versão nova, feita a partir do ajuste pedido"}
+        {(respondeAjuste.updatedAt ?? respondeAjuste.createdAt) && <> em {new Date(respondeAjuste.updatedAt ?? respondeAjuste.createdAt).toLocaleDateString("pt-BR")}</>}:
+      </p>
+      {respondeAjuste.comentario && (
+        <blockquote className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 whitespace-pre-wrap">
+          {respondeAjuste.comentario}
+        </blockquote>
+      )}
+      {pendente && (
+        <p className="text-sm text-sky-100">
+          <b>{modo === "cliente" || podeDecidir ? "O que esperamos de você:" : "O que falta:"}</b>{" "}
+          {modo === "cliente" || podeDecidir
+            ? <>assista e <b>aprove</b>, ou peça <b>outro ajuste</b>{ehArte ? "" : " — “Comparar com a anterior” mostra o que mudou"}.</>
+            : <>quem pediu aprovar, ou pedir outro ajuste.</>}
+        </p>
+      )}
     </div>
   ) : null
 
@@ -543,6 +584,7 @@ export function CorpoAprovacao({ token, modo, demandaId, podeDecidir = true, por
               {etiquetas}
               {artes.length > 1 && <p className="text-xs text-zinc-500 mt-1">{artes.length} artes</p>}
             </div>
+            {novaVersao}
             {resposta}
             {copyText && (
               <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
@@ -616,6 +658,7 @@ export function CorpoAprovacao({ token, modo, demandaId, podeDecidir = true, por
             <h2 className="text-lg font-bold text-white mb-1">{aprovacao.nomeVideo || aprovacao.demanda.titulo}</h2>
             {etiquetas}
           </div>
+          {novaVersao}
           {resposta}
           {decisao}
         </div>

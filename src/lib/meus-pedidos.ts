@@ -44,6 +44,13 @@ export type PedidoParaResumir = GravacaoParaAcompanhar & {
   podeAprovar: boolean
   /** Há uma versão com aprovação pendente — o que responder-entrega aprova. */
   entregaPendente: boolean
+  /**
+   * A versão pendente responde a um ajuste (a anterior voltou com pedido). Muda
+   * a frase: quem pediu precisa saber que é a versão nova, não a mesma de novo.
+   */
+  novaVersaoDoAjuste?: boolean
+  /** Ajuste pedido esperando a nova versão: quando foi pedido (ISO). */
+  ajustePedidoEm?: string | null
 }
 
 export function resumoDoPedido(p: PedidoParaResumir, hoje: string): ResumoDoPedido {
@@ -79,8 +86,16 @@ export function resumoDoPedido(p: PedidoParaResumir, hoje: string): ResumoDoPedi
   if (AGUARDANDO_APROVACAO.includes(p.statusInterno as StatusInterno)) {
     return { ...base, situacao: "Pedido em análise", tom: "andamento", passos }
   }
+  if (esperandoVoce && p.novaVersaoDoAjuste) {
+    return { ...base, situacao: "Nova versão com o seu ajuste: aprove ou peça outro ajuste", tom: "voce", passos }
+  }
   if (esperandoVoce) return { ...base, situacao: "Vídeo pronto, esperando sua aprovação", tom: "voce", passos }
-  if (p.statusInterno === "ajuste_solicitado") return { ...base, situacao: "Ajuste pedido, em correção", tom: "andamento", passos }
+  if (p.statusInterno === "ajuste_solicitado" || p.ajustePedidoEm) {
+    const dia = p.ajustePedidoEm
+      ? new Date(p.ajustePedidoEm).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" })
+      : null
+    return { ...base, situacao: dia ? `Ajuste pedido em ${dia}, em correção` : "Ajuste pedido, em correção", tom: "andamento", passos }
+  }
   if (p.statusVisivel === "finalizado") return { ...base, situacao: "Entregue", tom: "ok", passos }
   return { ...base, situacao: ETAPAS_DO_PEDIDO[atual].rotulo, tom: "andamento", passos }
 }
