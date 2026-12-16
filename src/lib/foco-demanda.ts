@@ -2,8 +2,8 @@
 //
 // Nem todo vídeo é de um equipamento: há o de evento ou de marca (o congresso
 // em Paris, a borboleta da Body Health chegando em Paris). A demanda guarda do
-// que ela é (`foco`) e, quando institucional, a marca — um Fabricante da
-// empresa, o mesmo cadastro da tela de Produtos.
+// que ela é (`foco`) e, quando institucional, a marca (tabela `marcas`, nomes
+// do Partnerzone). O equipamento também pertence a uma marca.
 //
 // Sem import de runtime: vai para o navegador.
 
@@ -27,6 +27,29 @@ export function rotuloInstitucional(d: { foco?: string | null; marca?: { nome: s
   if (focoDe(d.foco) !== "institucional") return null
   return d.marca?.nome ? `Institucional · ${d.marca.nome}` : "Institucional"
 }
+
+export interface MarcaDaDemanda { id: string; nome: string; pastaDrive?: string | null }
+
+/**
+ * A marca do vídeo, para quem arquiva ou relata: no institucional, a escolhida;
+ * no de equipamento, a dos equipamentos — se todos forem da mesma marca. Null
+ * quando não há como saber (sem equipamento, equipamento sem marca ou de
+ * marcas diferentes).
+ */
+export function marcaDaDemanda(d: {
+  foco?: string | null
+  marca?: MarcaDaDemanda | null
+  produtos?: { produto?: { marca?: MarcaDaDemanda | null } | null }[]
+}): MarcaDaDemanda | null {
+  if (focoDe(d.foco) === "institucional") return d.marca ?? null
+  const marcas = (d.produtos ?? []).map((p) => p.produto?.marca ?? null)
+  if (marcas.length === 0 || marcas.some((m) => !m)) return null
+  const [primeira] = marcas as MarcaDaDemanda[]
+  return marcas.every((m) => m!.id === primeira.id) ? primeira : null
+}
+
+/** A pasta de vídeos no Drive: o apelido, ou o próprio nome. */
+export const pastaDaMarca = (m: MarcaDaDemanda) => m.pastaDrive?.trim() || m.nome
 
 /**
  * Os campos do pedido: em institucional vai a marca e nenhum equipamento; em

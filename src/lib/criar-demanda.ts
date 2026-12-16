@@ -93,7 +93,7 @@ const criarDemandaSchema = z.object({
   telefoneSolicitante: z.string().optional(),
   // Classificação B2C/B2B
   classificacao: z.enum(["b2c", "b2b"]).optional(),
-  // Equipamento | Institucional. Institucional pede a marca (um Fabricante da
+  // Equipamento | Institucional. Institucional pede a marca (cadastro `marcas` da
   // empresa) e dispensa o equipamento. Sem foco = equipamento, como sempre foi.
   foco: z.enum(["equipamento", "institucional"]).optional(),
   marcaId: z.string().trim().min(1).optional(),
@@ -107,7 +107,7 @@ const criarDemandaSchema = z.object({
 })
 
 /**
- * A marca de um pedido institucional: o id do Fabricante desta empresa, ou a
+ * A marca de um pedido institucional: o id da Marca desta empresa, ou a
  * recusa (400) quando falta ou é de outra empresa. Fora do institucional, null.
  */
 export async function marcaDoPedido(
@@ -115,7 +115,7 @@ export async function marcaDoPedido(
 ): Promise<string | null | NextResponse> {
   if (foco !== "institucional") return null
   if (!marcaId) return erroDeCampo("marcaId", "Escolha a marca do vídeo institucional.")
-  const marca = await prisma.fabricante.findFirst({ where: { id: marcaId, organizacaoId, ativo: true }, select: { id: true } })
+  const marca = await prisma.marca.findFirst({ where: { id: marcaId, organizacaoId, ativo: true }, select: { id: true } })
   if (!marca) return erroDeCampo("marcaId", "Marca não encontrada nesta empresa.")
   return marca.id
 }

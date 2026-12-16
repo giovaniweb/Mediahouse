@@ -16,6 +16,7 @@ import { prismaAuth } from "@/lib/prisma-auth"
 import { POST } from "@/app/api/demandas/route"
 import { GET as LER, PUT } from "@/app/api/demandas/[id]/route"
 import { POST as DUPLICAR } from "@/app/api/demandas/[id]/duplicate/route"
+import { GET as MARCAS } from "@/app/api/marcas/route"
 
 const p = `foco-marca-${randomUUID().slice(0, 8)}`
 const org = `${p}-org`, outra = `${p}-outra`, gestor = `${p}-gestor`
@@ -47,8 +48,8 @@ beforeAll(async () => {
   await db.organizacao.create({ data: { id: outra, nome: `${p}-b`, slug: `${p}-b` } })
   await db.usuario.create({ data: { id: gestor, nome: gestor, tipo: "gestor", senhaHash: "sem-login" } })
   await db.usuarioOrganizacao.create({ data: { usuarioId: gestor, organizacaoId: org, papel: "gestor" } })
-  await db.fabricante.create({ data: { id: marca, organizacaoId: org, nome: "Body Health" } })
-  await db.fabricante.create({ data: { id: marcaDaOutra, organizacaoId: outra, nome: "Body Health" } })
+  await db.marca.create({ data: { id: marca, organizacaoId: org, nome: "Body Health" } })
+  await db.marca.create({ data: { id: marcaDaOutra, organizacaoId: outra, nome: "Body Health" } })
   await db.produto.create({ data: { id: produto, organizacaoId: org, nome: "Xerf" } })
   estado.sessao = { user: { id: gestor, organizacaoId: org, tipo: "gestor", papel: "gestor", name: gestor } }
 })
@@ -60,7 +61,7 @@ afterAll(async () => {
   await db.checklistItem.deleteMany({ where: { demandaId: { in: ids } } })
   await db.demanda.deleteMany({ where: { organizacaoId: org } })
   await db.produto.deleteMany({ where: { organizacaoId: org } })
-  await db.fabricante.deleteMany({ where: { organizacaoId: { in: [org, outra] } } })
+  await db.marca.deleteMany({ where: { organizacaoId: { in: [org, outra] } } })
   await db.organizacao.deleteMany({ where: { id: { in: [org, outra] } } })
   await db.usuario.deleteMany({ where: { id: gestor } })
   await Promise.all([db.$disconnect(), prismaAuth.$disconnect()])
@@ -127,5 +128,19 @@ describe("duplicar", () => {
     expect(res.status).toBe(201)
     const { demanda } = await res.json() as { demanda: { id: string } }
     expect(await naBase(demanda.id)).toMatchObject({ area: "design", tipoVideo: "post", foco: "institucional", marcaId: marca })
+  })
+})
+
+describe("cadastro de marcas", () => {
+  it("GET /api/marcas lista só as da empresa da sessão", async () => {
+    const lista = await (await MARCAS()).json() as { id: string; nome: string }[]
+    expect(lista).toEqual([{ id: marca, nome: "Body Health", pastaDrive: null }])
+  })
+
+  it("a migration semeia na Contourline as 7 marcas do Partnerzone", async () => {
+    const contourline = await db.organizacao.findUnique({ where: { id: "cmqfalbho0000u5gs46ok6e72" }, select: { id: true } })
+    if (!contourline) return // banco de teste sem a Contourline: a migration não semeia
+    const nomes = (await db.marca.findMany({ where: { organizacaoId: contourline.id }, orderBy: { nome: "asc" } })).map((m) => m.nome)
+    expect(nomes).toEqual(["Body Health", "Contourline", "Cynosure · Lutronic", "Innove", "Longiva", "Lumenis", "Visbody"])
   })
 })

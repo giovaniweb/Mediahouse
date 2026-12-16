@@ -1664,7 +1664,7 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Equipamento | Institucional: só para a empresa que tem marca
-                  cadastrada (os fabricantes da tela de Produtos). */}
+                  cadastrada (tabela marcas, nomes das pastas do Drive). */}
               {marcas.length > 0 && (
                 <div className="sm:col-span-2">
                   <label htmlFor={`foco-${id}`} className="block text-xs text-zinc-500 mb-1.5">Do que é o vídeo</label>

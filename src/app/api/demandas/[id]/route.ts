@@ -106,7 +106,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       produtos: {
         include: { produto: { select: { id: true, nome: true } } },
       },
-      marca: { select: { id: true, nome: true } },
+      marca: { select: { id: true, nome: true, pastaDrive: true } },
       aprovacoesVideo: {
         where: { status: "pendente" },
         orderBy: { createdAt: "desc" },

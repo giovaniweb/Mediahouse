@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { camposDoFoco, erroDoFoco, focoDe, rotuloInstitucional } from "@/lib/foco-demanda"
+import { camposDoFoco, erroDoFoco, focoDe, marcaDaDemanda, pastaDaMarca, rotuloInstitucional } from "@/lib/foco-demanda"
 import { corpoDoNovoJob, type NovoJob } from "@/lib/gravacao"
 
 describe("Equipamento | Institucional", () => {
@@ -60,5 +60,28 @@ describe("Novo Job institucional", () => {
     expect(corpo).toMatchObject({ produtoIds: ["p1"] })
     expect(corpo).not.toHaveProperty("foco")
     expect(corpo).not.toHaveProperty("marcaId")
+  })
+})
+
+describe("marca do vídeo", () => {
+  const bh = { id: "bh", nome: "Body Health" }
+  const cl = { id: "cl", nome: "Contourline", pastaDrive: "Contourline Med" }
+  const eq = (m: typeof bh | null) => ({ produto: { marca: m } })
+
+  it("institucional usa a marca escolhida", () => {
+    expect(marcaDaDemanda({ foco: "institucional", marca: bh, produtos: [eq(cl)] })).toBe(bh)
+  })
+  it("equipamento: sai sozinha quando todos são da mesma marca", () => {
+    expect(marcaDaDemanda({ foco: "equipamento", produtos: [eq(cl), eq(cl)] })).toBe(cl)
+    expect(marcaDaDemanda({ produtos: [eq(bh)] })).toBe(bh)
+  })
+  it("sem equipamento, sem marca ou marcas misturadas: não chuta", () => {
+    expect(marcaDaDemanda({ foco: "equipamento", produtos: [] })).toBeNull()
+    expect(marcaDaDemanda({ produtos: [eq(bh), eq(null)] })).toBeNull()
+    expect(marcaDaDemanda({ produtos: [eq(bh), eq(cl)] })).toBeNull()
+  })
+  it("a pasta do Drive é o apelido, ou o nome", () => {
+    expect(pastaDaMarca(cl)).toBe("Contourline Med")
+    expect(pastaDaMarca(bh)).toBe("Body Health")
   })
 })

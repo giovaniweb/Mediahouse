@@ -15,9 +15,9 @@ import { Seta, selectClass, erroClass } from "./campos-formulario"
 
 export interface Marca { id: string; nome: string }
 
-/** As marcas da empresa: os fabricantes ativos (cadastro da tela de Produtos). */
+/** As marcas de vídeo institucional da empresa (nomes das pastas do Drive). */
 export function useMarcas(ativo: boolean) {
-  const { data } = useSWR<Marca[]>(ativo ? "/api/fabricantes" : null, fetcher)
+  const { data } = useSWR<Marca[]>(ativo ? "/api/marcas" : null, fetcher)
   return Array.isArray(data) ? data : []
 }
 
@@ -82,7 +82,7 @@ export function SecaoFoco({
             </div>
             {erroMarca
               ? <p className="text-xs text-red-400">{erroMarca}</p>
-              : <p className="text-xs text-zinc-600">Vídeo de evento ou de marca, sem um equipamento. As marcas são os fabricantes da tela de Produtos.</p>}
+              : <p className="text-xs text-zinc-600">Vídeo de evento ou de marca, sem um equipamento.</p>}
           </>
         ) : children}
       </div>
