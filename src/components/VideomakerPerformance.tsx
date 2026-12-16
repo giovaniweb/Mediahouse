@@ -89,7 +89,7 @@ export function VideomakerPerformance({ videomakerId, compact, tipo = "externo" 
         {/* Entregue para aprovar = parte de quem produz cumprida; o que falta é de quem aprova (16/12/2026). */}
         <div>
           <div className="flex items-center gap-1.5 mb-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
             <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Aprovado</span>
           </div>
           <p className="text-lg font-bold text-white">{data.aprovadas ?? 0}</p>
@@ -97,7 +97,7 @@ export function VideomakerPerformance({ videomakerId, compact, tipo = "externo" 
         </div>
         <div>
           <div className="flex items-center gap-1.5 mb-1">
-            <Hourglass className="w-3.5 h-3.5 text-sky-400" />
+            <Hourglass className="w-3.5 h-3.5 shrink-0 text-sky-400" />
             <span className="text-[10px] text-zinc-500 uppercase tracking-wider">Aguardando aprovação</span>
           </div>
           <p className="text-lg font-bold text-white">{data.aguardandoAprovacao ?? 0}</p>
