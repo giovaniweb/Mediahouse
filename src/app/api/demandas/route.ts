@@ -9,6 +9,7 @@ import { STATUS_PRAZO_PAUSADO } from "@/lib/status"
 import { getOrgId, semOrg } from "@/lib/org"
 import { whereResponsavel } from "@/lib/responsaveis"
 import { areaTravadaDaPessoa, escopoDeDemandas, filtroMinhasDemandas } from "@/lib/escopo-demanda"
+import { filtroDeArea } from "@/lib/trava-de-area"
 import { veNotaDoVideomaker } from "@/lib/permissoes-server"
 import type { Prisma } from "@prisma/client"
 import { inicioDoDia, somarDias } from "@/lib/datas"
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
   const offset = offsetParam && /^\d{1,7}$/.test(offsetParam) ? Number(offsetParam) : 0
   const videomakerId = searchParams.get("videomakerId") ?? undefined
   const designerId = searchParams.get("designerId") ?? undefined
-  let area = searchParams.get("area") ?? undefined
+  const areaPedida = searchParams.get("area") ?? undefined
   const eventoGestaoId = searchParams.get("eventoGestaoId") ?? undefined
   // Growth: filtro por responsável (Usuario interno) e por linha/projeto
   const responsavelId = searchParams.get("responsavelId") ?? undefined
@@ -53,8 +54,9 @@ export async function GET(req: NextRequest) {
   // `verTodasDemandas`. É isso que o painel edita: mudar a área de alguém muda o
   // que ele vê, sem tocar em código.
   // A regra mora em lib/escopo-demanda.ts — o assistente (MCP) usa a mesma.
+  // A trava nunca esconde o que a própria pessoa pediu (lib/trava-de-area.ts).
   const travada = await areaTravadaDaPessoa(session.user.id, organizacaoId, ehGestor(session))
-  if (travada) area = travada
+  const filtroArea = filtroDeArea(travada, areaPedida, session.user.id)
 
   // Escopo "minhas demandas": explícito via ?mine=1, ou imposto quando a pessoa
   // NÃO tem `verTodasDemandas` — a regra mora em lib/escopo-demanda.ts, a mesma
@@ -73,7 +75,7 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {}
   const and: Prisma.DemandaWhereInput[] = [escopoComEspelho(organizacaoId)]
   if (searchParams.get("filaTrabalho") === "1") and.push(filtroFilaTrabalho())
-  if (area) where.area = area
+  if (filtroArea) and.push(filtroArea)
   if (departamento) where.departamento = departamento
   if (prioridade) where.prioridade = prioridade
   if (statusVisivel) where.statusVisivel = statusVisivel
