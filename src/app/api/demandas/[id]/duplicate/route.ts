@@ -58,7 +58,16 @@ export async function POST(_req: NextRequest, { params }: Params) {
       titulo: `${original.titulo} (Cópia)`,
       descricao: original.descricao,
       departamento: original.departamento,
+      // A área não vinha: a cópia de um card do Growth nascia no Audiovisual
+      // (o padrão da coluna), com tipo de arte num quadro de vídeo (16/12/2026).
+      area: original.area,
       tipoVideo: original.tipoVideo,
+      formato: original.formato,
+      detalhesEntrega: original.detalhesEntrega ?? undefined,
+      linhaProjeto: original.linhaProjeto,
+      linhaProjetoId: original.linhaProjetoId,
+      foco: original.foco,
+      marcaId: original.marcaId,
       cidade: original.cidade,
       prioridade: original.prioridade as Prioridade,
       motivoUrgencia: original.motivoUrgencia,

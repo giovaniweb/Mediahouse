@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import {
   Plus, Calendar, Loader2, Smartphone, Monitor,
-  ClipboardList, Settings2, Users, Package, MapPin, User,
+  ClipboardList, Settings2, Users, MapPin, User,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -26,6 +26,9 @@ import { SecaoArquivos, juntarReferencias } from "./SecaoArquivos"
 import { SeletorProdutos, type Produto } from "./SeletorProdutos"
 import { EscolhaComBusca } from "@/components/ui/EscolhaComBusca"
 import { departamentoDoPedido } from "@/lib/departamento-do-pedido"
+import { camposDoFoco, erroDoFoco, focoDe, type Foco } from "@/lib/foco-demanda"
+import { SecaoFoco, useMarcas } from "./SecaoFoco"
+import { TrocaDepartamento, type DepartamentoDoPedido } from "./TrocaDepartamento"
 
 
 interface OpcaoEquipe { value: string; label: string; subtitle?: string; scoreTexto?: string }
@@ -41,6 +44,8 @@ interface NovaDemandaModalProps {
   prefill?: { videomakerId?: string; editorId?: string }
   /** Aberto pelo quadro da social: o mesmo formulário salva ideia ou envia o pedido. */
   social?: OrigemSocial
+  /** Troca para o formulário do Growth. Sem ele, o topo só diz para onde vai. */
+  trocarDepartamento?: (para: DepartamentoDoPedido) => void
 }
 
 type TipoDemanda = "video" | "cobertura"
@@ -57,6 +62,8 @@ interface RascunhoAudiovisual {
   motivoUrgencia: string
   dataLimite: string
   produtoIds: string[]
+  foco: Foco
+  marcaId: string
   classificacao: Classificacao
   referencias: string[]
   novaReferencia: string
@@ -74,7 +81,7 @@ interface RascunhoAudiovisual {
   clienteEmail: string
 }
 
-export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemandaModalProps) {
+export function NovaDemandaModal({ open, onClose, prefill, social, trocarDepartamento }: NovaDemandaModalProps) {
   const router = useRouter()
 
   // ── Tipo de demanda ──────────────────────────────────────────────────────
@@ -87,6 +94,9 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
   const [motivoUrgencia, setMotivoUrgencia] = useState("")
   const [dataLimite, setDataLimite] = useState("")
   const [produtoIds, setProdutoIds] = useState<string[]>([])
+  // Equipamento | Institucional: institucional leva a marca no lugar do equipamento.
+  const [foco, setFoco] = useState<Foco>("equipamento")
+  const [marcaId, setMarcaId] = useState("")
   const [classificacao, setClassificacao] = useState<Classificacao>("")
   const [referencias, setReferencias] = useState<string[]>([])
   const [novaReferencia, setNovaReferencia] = useState("")
@@ -127,6 +137,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
     fetcher
   )
   const produtos = dataProdutos?.produtos ?? []
+  const marcas = useMarcas(open)
 
   // ── Tipos de vídeo (Configurações → Parâmetros) ──────────────────────────
   const { data: dataTipos } = useSWR<{ parametros: { valor: string; label: string }[] }>(
@@ -156,7 +167,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
   const RASCUNHO_KEY = "nuflow:rascunho-nova-demanda"
 
   const temConteudo = !!(
-    titulo.trim() || descricao.trim() || tipoVideo || produtoIds.length > 0 || classificacao ||
+    titulo.trim() || descricao.trim() || tipoVideo || produtoIds.length > 0 || marcaId || classificacao ||
     dataLimite || linkBrutos.trim() || cidade.trim() || localEvento.trim() ||
     dataEvento || horaEvento || motivoUrgencia.trim() || anexos.length > 0 ||
     videomakerId || editorId || referencias.length > 0 || novaReferencia.trim() ||
@@ -171,6 +182,8 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
     setMotivoUrgencia(salvo.motivoUrgencia ?? "")
     setDataLimite(salvo.dataLimite ?? "")
     setProdutoIds(salvo.produtoIds ?? [])
+    setFoco(focoDe(salvo.foco))
+    setMarcaId(salvo.marcaId ?? "")
     setClassificacao(salvo.classificacao ?? "")
     // Filtra vazios: o rascunho da versão anterior guardava `referencias: [""]`
     // (o campo começava com uma linha em branco). Restaurado cru, cada string
@@ -205,7 +218,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
     // Anexos ficam de fora: File não sobrevive ao localStorage — por isso o texto
     // do aviso de fechamento não promete os arquivos.
     valores: {
-      tipo, titulo, descricao, prioridade, motivoUrgencia, dataLimite, produtoIds,
+      tipo, titulo, descricao, prioridade, motivoUrgencia, dataLimite, produtoIds, foco, marcaId,
       classificacao, referencias, novaReferencia, tipoVideo, formato, cidade, localEvento,
       dataEvento, horaEvento, linkBrutos, videomakerId, editorId,
       clienteNome, clienteTelefone, clienteEmail,
@@ -221,7 +234,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega a ideia ao abrir, como o rascunho
     if (open && social) { restaurar(valoresDaIdeia<RascunhoAudiovisual>(social, "dataLimite")); setIdeiaCarregada(true) }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const mudou = useMudouDesdeAbrir(ideiaCarregada, { anexosIdeia: ideia.anexosIdeia.length, titulo, descricao, prioridade, dataLimite, tipo, tipoVideo, formato, produtoIds, classificacao, referencias, novaReferencia, anexos: anexos.length })
+  const mudou = useMudouDesdeAbrir(ideiaCarregada, { anexosIdeia: ideia.anexosIdeia.length, titulo, descricao, prioridade, dataLimite, tipo, tipoVideo, formato, produtoIds, foco, marcaId, classificacao, referencias, novaReferencia, anexos: anexos.length })
 
   function tentarFechar() {
     // O aviso não pode prometer os anexos: File não sobrevive ao localStorage,
@@ -282,8 +295,11 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
     }
     if (!dataLimite) errs.dataLimite = "Informe o prazo de entrega"
     // Empresa sem produto cadastrado (empresa nova) não fica presa aqui: o campo
-    // só é obrigatório quando há o que escolher.
-    if (produtos.length > 0 && produtoIds.length === 0) errs.produtoIds = "Selecione ao menos um equipamento/produto"
+    // só é obrigatório quando há o que escolher. Institucional pede a marca.
+    const erroFoco = erroDoFoco(foco, marcaId, produtoIds, {
+      temMarcas: marcas.length > 0, temProdutos: produtos.length > 0, equipamentoObrigatorio: true,
+    })
+    if (erroFoco) errs[erroFoco.campo] = erroFoco.mensagem
     if (!classificacao) errs.classificacao = "Selecione B2C ou B2B"
     if (prioridade === "urgente" && !motivoUrgencia) errs.motivoUrgencia = "Informe o motivo"
     setErrors(errs)
@@ -304,7 +320,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
       area: "audiovisual",
       dataPostagem: dataLimite || null,
       formulario: {
-        tipo, titulo: tituloFinal, descricao, prioridade, motivoUrgencia, dataLimite, produtoIds,
+        tipo, titulo: tituloFinal, descricao, prioridade, motivoUrgencia, dataLimite, produtoIds, foco, marcaId,
         classificacao, referencias, novaReferencia, tipoVideo, formato, cidade, localEvento,
         dataEvento, horaEvento, linkBrutos, videomakerId, editorId,
         clienteNome, clienteTelefone, clienteEmail,
@@ -358,7 +374,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
         prioridade,
         ...(motivoUrgencia && { motivoUrgencia }),
         ...(dataLimite && { dataLimite: new Date(dataLimite).toISOString() }),
-        produtoIds,
+        ...camposDoFoco(foco, marcaId, produtoIds, marcas.length > 0),
         classificacao,
         ...(tipo === "video" && formato ? { formato } : {}),
         ...(referencia && { referencia }),
@@ -395,7 +411,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
       if (!res.ok) throw erroDeCorpo(json, res.status, text, "Não foi possível criar a demanda.")
 
       const codigo = typeof json.codigo === "string" ? json.codigo : ""
-      toast.success(social ? `Pedido ${codigo} enviado ao Audiovisual.` : `Demanda ${codigo} criada!`)
+      toast.success(social ? `Pedido ${codigo} enviado ao Audiovisual.` : `Demanda ${codigo} criada no Audiovisual.`)
       if (!social) limparRascunho()
 
       // Anexos vão depois da criação — a demanda precisa existir para receber o
@@ -431,7 +447,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
   return (
     <ModalFormulario
       aberto={open}
-      titulo={social ? `Vídeo · ${social.linhaNome}` : "Nova Demanda"}
+      titulo={social ? `Vídeo · ${social.linhaNome}` : "Nova Demanda · Audiovisual"}
       icone={Plus}
       aoTentarFechar={tentarFechar}
       aoConfirmar={handleSubmit}
@@ -454,6 +470,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
           <b className="text-zinc-100">Enviar para a equipe</b> vira pedido na Entrada do Audiovisual, com a data da postagem como prazo.
         </p>
       )}
+      {!social && <TrocaDepartamento atual="audiovisual" onTrocar={trocarDepartamento} />}
       {rascunhoRecuperado && <BannerRascunho aoDescartar={descartar} />}
 
       {/* ── Bloco 1: o pedido ───────────────────────────────────────
@@ -733,7 +750,14 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
           </Secao>
 
 
-          <Secao icone={Package} titulo="Equipamentos / Produtos">
+          <SecaoFoco
+            foco={foco}
+            onFoco={(f) => { setFoco(f); limparCampo("produtoIds"); limparCampo("marcaId") }}
+            marcaId={marcaId}
+            onMarca={(id) => { setMarcaId(id); limparCampo("marcaId") }}
+            marcas={marcas}
+            erroMarca={errors.marcaId}
+          >
             <SeletorProdutos
               produtos={produtos}
               valores={produtoIds}
@@ -746,7 +770,7 @@ export function NovaDemandaModal({ open, onClose, prefill, social }: NovaDemanda
               : <p className="text-xs text-zinc-600">{dataProdutos && produtos.length === 0
                 ? "Nenhum produto cadastrado ainda. Dá para criar a demanda sem; cadastre em Produtos quando quiser."
                 : "Selecione um ou mais equipamentos/produtos envolvidos."}</p>}
-          </Secao>
+          </SecaoFoco>
         </div>
 
         <div className="min-w-0 space-y-8">

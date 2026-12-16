@@ -93,6 +93,10 @@ const criarDemandaSchema = z.object({
   telefoneSolicitante: z.string().optional(),
   // Classificação B2C/B2B
   classificacao: z.enum(["b2c", "b2b"]).optional(),
+  // Equipamento | Institucional. Institucional pede a marca (um Fabricante da
+  // empresa) e dispensa o equipamento. Sem foco = equipamento, como sempre foi.
+  foco: z.enum(["equipamento", "institucional"]).optional(),
+  marcaId: z.string().trim().min(1).optional(),
   // Campos condicionais por tipo de entrega (Growth)
   detalhesEntrega: z.record(z.string(), z.unknown()).optional(),
   // Pedido feito pelo quadro da social (/social): a ideia que vira esta demanda.
@@ -101,6 +105,20 @@ const criarDemandaSchema = z.object({
   // é quem cria (lib/quem-aprova.ts), não a tela que mandou.
   aprovarAoCriar: z.boolean().optional(),
 })
+
+/**
+ * A marca de um pedido institucional: o id do Fabricante desta empresa, ou a
+ * recusa (400) quando falta ou é de outra empresa. Fora do institucional, null.
+ */
+export async function marcaDoPedido(
+  foco: "equipamento" | "institucional" | undefined, marcaId: string | undefined, organizacaoId: string,
+): Promise<string | null | NextResponse> {
+  if (foco !== "institucional") return null
+  if (!marcaId) return erroDeCampo("marcaId", "Escolha a marca do vídeo institucional.")
+  const marca = await prisma.fabricante.findFirst({ where: { id: marcaId, organizacaoId, ativo: true }, select: { id: true } })
+  if (!marca) return erroDeCampo("marcaId", "Marca não encontrada nesta empresa.")
+  return marca.id
+}
 
 /**
  * Cria a demanda como `session` a criaria pela tela: o mesmo schema, a mesma
@@ -232,6 +250,11 @@ export async function criarDemanda(session: Session, organizacaoId: string, body
     socialId = r.socialId
   }
 
+  // Institucional: a marca é obrigatória e precisa ser desta empresa. Em
+  // equipamento a marca não vale — a tela troca de modo e pode deixar sobra.
+  const marca = await marcaDoPedido(data.foco, data.marcaId, organizacaoId)
+  if (marca instanceof NextResponse) return marca
+
   if (!(await departamentoValido(data.departamento, organizacaoId))) {
     return NextResponse.json(
       { error: "Departamento inválido — cadastre-o em Configurações → Parâmetros" },
@@ -302,6 +325,8 @@ export async function criarDemanda(session: Session, organizacaoId: string, body
       telefoneSolicitante: data.telefoneSolicitante || undefined,
       classificacao: data.classificacao || undefined,
       formato: data.formato || undefined,
+      foco: data.foco,
+      marcaId: marca ?? undefined,
       linkBrutos: data.linkBrutos || undefined,
       detalhesEntrega: data.detalhesEntrega ? (data.detalhesEntrega as object) : undefined,
     },

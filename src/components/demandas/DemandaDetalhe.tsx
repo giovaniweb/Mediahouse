@@ -70,6 +70,9 @@ import { rotaDeModuloDesligado } from "@/lib/modulos"
 import { extrairCopy } from "@/lib/copy-criativo"
 import { formatarData, hojeEmSaoPaulo, prazoVencido } from "@/lib/datas"
 import { ehImagem, extensaoDe, nomeParaMostrar } from "@/lib/nome-arquivo"
+import { focoDe, rotuloInstitucional } from "@/lib/foco-demanda"
+import { useMarcas } from "./SecaoFoco"
+
 
 const STATUS_LABELS: Record<string, string> = {
   pedido_criado: "Pedido Criado",
@@ -411,6 +414,7 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
   const { data: dataOpcoesCaptacao } = useSWR<{ opcoes: EquipeOpcao[] }>("/api/equipe-disponivel?papel=captacao", fetcher)
   const { data: dataOpcoesEdicao } = useSWR<{ opcoes: EquipeOpcao[] }>("/api/equipe-disponivel?papel=edicao", fetcher)
   const { data: dataProdutos } = useSWR<{ produtos: { id: string; nome: string }[] }>("/api/produtos", fetcher)
+  const marcas = useMarcas(true)
   const { data: dataGrowthResponsaveis } = useSWR<{
     responsaveis: { id: string; nome: string; email?: string | null; tipo?: string | null; label: string }[]
   }>(isGrowth ? "/api/growth/responsaveis" : null, fetcher)
@@ -1309,6 +1313,9 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
                         />
                         <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 flex-wrap mt-1">
                           <span className="px-2 py-0.5 rounded-full bg-zinc-800">{demanda.tipoVideo}</span>
+                          {rotuloInstitucional(demanda) && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-200">🏷️ {rotuloInstitucional(demanda)}</span>
+                          )}
                           {demanda.produtos?.[0]?.produto?.nome && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300"><Package className="w-3 h-3" /> {demanda.produtos[0].produto.nome}</span>
                           )}
@@ -1656,6 +1663,30 @@ export function DemandaDetalhe({ demandaId, mode = "page", onClose }: { demandaI
               <h2 className={surface.sectionTitle}><Package aria-hidden /> Produto e classificação</h2>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Equipamento | Institucional: só para a empresa que tem marca
+                  cadastrada (os fabricantes da tela de Produtos). */}
+              {marcas.length > 0 && (
+                <div className="sm:col-span-2">
+                  <label htmlFor={`foco-${id}`} className="block text-xs text-zinc-500 mb-1.5">Do que é o vídeo</label>
+                  <select
+                    id={`foco-${id}`}
+                    disabled={!podeEditar}
+                    value={focoDe(demanda.foco) === "institucional" && demanda.marcaId ? demanda.marcaId : ""}
+                    onChange={async (e) => {
+                      const marcaId = e.target.value
+                      try {
+                        await salvarCampo(marcaId ? { foco: "institucional", marcaId } : { foco: "equipamento" })
+                      } catch (err) {
+                        toast.error(mensagemDeErro(err, "Não foi possível salvar."))
+                      }
+                    }}
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30 text-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="">Equipamento</option>
+                    {marcas.map((m) => <option key={m.id} value={m.id}>Institucional · {m.nome}</option>)}
+                  </select>
+                </div>
+              )}
               {/* Produto */}
               <div>
                 <label className="block text-xs text-zinc-500 mb-1.5">

@@ -11,7 +11,7 @@ import { useEffect, useState } from "react"
 import useSWR from "swr"
 import { toast } from "sonner"
 import {
-  Plus, Calendar, Loader2, LayoutGrid, ClipboardList, Settings2, Users, Package, Sparkles,
+  Plus, Calendar, Loader2, LayoutGrid, ClipboardList, Settings2, Users, Sparkles,
   Square, RectangleVertical, Smartphone,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -35,6 +35,9 @@ import {
 import { ModalFormulario } from "./ModalFormulario"
 import { BannerRascunho } from "./BannerRascunho"
 import { SecaoArquivos, juntarReferencias } from "./SecaoArquivos"
+import { camposDoFoco, erroDoFoco, focoDe, type Foco } from "@/lib/foco-demanda"
+import { SecaoFoco, useMarcas } from "./SecaoFoco"
+import { TrocaDepartamento, type DepartamentoDoPedido } from "./TrocaDepartamento"
 
 interface Responsavel { id: string; nome: string; email: string | null; tipo: string; label: string }
 interface Item { id: string; nome: string }
@@ -49,6 +52,8 @@ interface RascunhoGrowth {
   linhaProjetoId: string
   responsavelIds: string[]
   produtoIds: string[]
+  foco: Foco
+  marcaId: string
   detalhes: Record<string, string>
   referencias: string[]
   novaReferencia: string
@@ -61,16 +66,18 @@ const PADRAO: RascunhoGrowth = {
   // quem não mexia no campo criava peça gráfica — foi assim que "CONFIGURAÇÃO
   // DE LEAD SCORING" e "AJUSTES DE CAMPOS PERSONALIZADOS NO CRM" viraram post.
   titulo: "", tipoVideo: "", prioridade: "normal", motivoUrgencia: "",
-  dataLimite: "", classificacao: "", linhaProjetoId: "", responsavelIds: [], produtoIds: [],
+  dataLimite: "", classificacao: "", linhaProjetoId: "", responsavelIds: [], produtoIds: [], foco: "equipamento", marcaId: "",
   detalhes: {}, referencias: [], novaReferencia: "", linkBrutos: "",
 }
 
-export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
+export function NovaDemandaGrowthModal({ open, onClose, onCreated, social, trocarDepartamento }: {
   open: boolean
   onClose: () => void
   onCreated: () => void
   /** Aberto pelo quadro da social: o mesmo formulário salva ideia ou envia o pedido. */
   social?: OrigemSocial
+  /** Troca para o formulário do Audiovisual. Sem ele, o topo só diz para onde vai. */
+  trocarDepartamento?: (para: DepartamentoDoPedido) => void
 }) {
   const [titulo, setTitulo] = useState(PADRAO.titulo)
   const [tipoVideo, setTipoVideo] = useState(PADRAO.tipoVideo)
@@ -81,6 +88,8 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
   const [linhaProjetoId, setLinhaProjetoId] = useState(PADRAO.linhaProjetoId)
   const [responsavelIds, setResponsavelIds] = useState<string[]>(PADRAO.responsavelIds)
   const [produtoIds, setProdutoIds] = useState<string[]>(PADRAO.produtoIds)
+  const [foco, setFoco] = useState<Foco>(PADRAO.foco)
+  const [marcaId, setMarcaId] = useState(PADRAO.marcaId)
   const [detalhes, setDetalhes] = useState<Record<string, string>>(PADRAO.detalhes)
   const [referencias, setReferencias] = useState<string[]>(PADRAO.referencias)
   const [novaReferencia, setNovaReferencia] = useState(PADRAO.novaReferencia)
@@ -98,6 +107,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
   const linhas = lData?.linhas ?? []
   const { data: pData } = useSWR<{ produtos: Item[] }>(open ? "/api/produtos?limit=100" : null, fetcher)
   const produtos = pData?.produtos ?? []
+  const marcas = useMarcas(open)
 
   // A lista do campo Tipo é da empresa: catálogo fixo menos o que ela escondeu,
   // mais os tipos que ela criou (lib/growth-tipos.ts). Tipo próprio pergunta só
@@ -116,7 +126,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
 
   const temConteudo = !!(
     titulo.trim() || dataLimite || classificacao || linhaProjetoId ||
-    responsavelIds.length > 0 || produtoIds.length > 0 || referencias.length > 0 ||
+    responsavelIds.length > 0 || produtoIds.length > 0 || !!marcaId || referencias.length > 0 ||
     novaReferencia.trim() || linkBrutos.trim() || anexos.length > 0 ||
     motivoUrgencia || Object.values(detalhes).some((v) => v.trim())
   )
@@ -131,6 +141,8 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
     setLinhaProjetoId(s.linhaProjetoId ?? PADRAO.linhaProjetoId)
     setResponsavelIds(s.responsavelIds ?? [])
     setProdutoIds(s.produtoIds ?? [])
+    setFoco(focoDe(s.foco))
+    setMarcaId(s.marcaId ?? PADRAO.marcaId)
     setDetalhes(s.detalhes ?? {})
     setReferencias(s.referencias ?? [])
     setNovaReferencia(s.novaReferencia ?? PADRAO.novaReferencia)
@@ -145,7 +157,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
     temConteudo,
     valores: {
       titulo, tipoVideo, prioridade, motivoUrgencia, dataLimite, classificacao,
-      linhaProjetoId, responsavelIds, produtoIds, detalhes, referencias, novaReferencia, linkBrutos,
+      linhaProjetoId, responsavelIds, produtoIds, foco, marcaId, detalhes, referencias, novaReferencia, linkBrutos,
     },
     aoRestaurar: restaurar,
   })
@@ -169,7 +181,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
     })
     setIdeiaCarregada(true)
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const mudou = useMudouDesdeAbrir(ideiaCarregada, { anexosIdeia: ideia.anexosIdeia.length, titulo, tipoVideo, prioridade, dataLimite, classificacao, responsavelIds, produtoIds, detalhes, referencias, novaReferencia, anexos: anexos.length })
+  const mudou = useMudouDesdeAbrir(ideiaCarregada, { anexosIdeia: ideia.anexosIdeia.length, titulo, tipoVideo, prioridade, dataLimite, classificacao, responsavelIds, produtoIds, foco, marcaId, detalhes, referencias, novaReferencia, anexos: anexos.length })
 
   function tentarFechar() {
     // O aviso não pode prometer os anexos: File não sobrevive ao localStorage.
@@ -199,7 +211,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
       dataPostagem: dataLimite || null,
       formulario: {
         titulo: tituloFinal, tipoVideo, prioridade, motivoUrgencia, dataLimite, classificacao,
-        linhaProjetoId, responsavelIds, produtoIds, detalhes, referencias, novaReferencia, linkBrutos,
+        linhaProjetoId, responsavelIds, produtoIds, foco, marcaId, detalhes, referencias, novaReferencia, linkBrutos,
       },
     }, anexos)
     // Os arquivos novos sobem para a ideia; ao virar pedido, o servidor os
@@ -242,6 +254,11 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
     if (prioridade === "urgente" && !motivoUrgencia) errs.motivoUrgencia = "Informe o motivo"
     // Pela social, a data da postagem é o prazo — e é o que põe o pedido no calendário dela.
     if (social && !dataLimite) errs.dataLimite = "Informe a data da postagem"
+    // No Growth o equipamento nunca foi obrigatório; institucional pede a marca.
+    const erroFoco = erroDoFoco(foco, marcaId, produtoIds, {
+      temMarcas: marcas.length > 0, temProdutos: produtos.length > 0, equipamentoObrigatorio: false,
+    })
+    if (erroFoco) errs[erroFoco.campo] = erroFoco.mensagem
     setErrors(errs)
     return Object.keys(errs).length === 0
   }
@@ -286,7 +303,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
         ...(classificacao && { classificacao }),
         ...(linhaProjetoId && { linhaProjetoId }),
         responsavelIds,
-        produtoIds,
+        ...camposDoFoco(foco, marcaId, produtoIds, marcas.length > 0),
         ...(Object.keys(detalhesEntrega).length ? { detalhesEntrega } : {}),
         ...(referencia && { referencia }),
         ...(linkBrutos.trim() ? { linkBrutos: linkBrutos.trim() } : {}),
@@ -305,7 +322,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
 
       if (!res.ok) throw erroDeCorpo(json, res.status, text, "Não foi possível criar a demanda.")
 
-      toast.success(social ? `Pedido ${json.codigo ?? ""} enviado ao Growth.` : `Demanda ${json.codigo ?? ""} criada!`)
+      toast.success(social ? `Pedido ${json.codigo ?? ""} enviado ao Growth.` : `Demanda ${json.codigo ?? ""} criada no Growth.`)
       if (!social) limpar()
 
       // Pela social, os arquivos já subiram para a ideia e o servidor os copiou.
@@ -334,7 +351,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
   return (
     <ModalFormulario
       aberto={open}
-      titulo={social ? `Arte · ${social.linhaNome}` : "Nova Demanda"}
+      titulo={social ? `Arte · ${social.linhaNome}` : "Nova Demanda · Growth"}
       icone={Sparkles}
       aoTentarFechar={tentarFechar}
       aoConfirmar={handleSubmit}
@@ -357,6 +374,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
           <b className="text-zinc-100">Enviar para a equipe</b> vira pedido na Entrada do Growth, com a data da postagem como prazo.
         </p>
       )}
+      {!social && <TrocaDepartamento atual="growth" onTrocar={trocarDepartamento} />}
       {rascunhoRecuperado && <BannerRascunho aoDescartar={descartar} />}
 
       {/* ── Bloco 1: o pedido ───────────────────────────────────────────
@@ -554,7 +572,14 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
         </Secao>
 
         <div className="space-y-8">
-          <Secao icone={Package} titulo="Equipamentos / Produtos">
+          <SecaoFoco
+            foco={foco}
+            onFoco={(f) => { setFoco(f); limparCampo("marcaId") }}
+            marcaId={marcaId}
+            onMarca={(id) => { setMarcaId(id); limparCampo("marcaId") }}
+            marcas={marcas}
+            erroMarca={errors.marcaId}
+          >
             <div className="relative">
               <Plus className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
               <select
@@ -589,7 +614,7 @@ export function NovaDemandaGrowthModal({ open, onClose, onCreated, social }: {
             {produtos.length === 0 && (
               <p className="text-xs text-zinc-600">Nenhum produto cadastrado. Cadastre em Produtos.</p>
             )}
-          </Secao>
+          </SecaoFoco>
 
           {social && <AnexosDaIdeia anexos={ideia.anexosIdeia}
             onRemover={social.somenteLeitura ? undefined : (url) => ideia.setAnexosIdeia((l) => l.filter((a) => a.url !== url))} />}

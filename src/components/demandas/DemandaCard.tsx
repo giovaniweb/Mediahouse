@@ -10,6 +10,7 @@ import { formatarDataCurta } from "@/lib/datas"
 import { naoEnviadoAoCliente } from "@/lib/growth-kanban"
 import { TagEspelho, type EspelhoDoCard } from "./TagEspelho"
 import { AlcaArrastar, useCliqueDoCard } from "@/components/kanban/CardDoQuadro"
+import { rotuloInstitucional } from "@/lib/foco-demanda"
 
 const prioridadeConfig = {
   urgente: { label: "Urgente", class: "bg-red-500/15 text-red-300 border-red-500/30" },
@@ -56,6 +57,9 @@ interface DemandaCardProps {
     solicitante?: { nome: string } | null
     eventoGestao?: { id: string; nome: string } | null
     produtos?: { produto?: { nome: string } | null }[]
+    /** Equipamento | Institucional e a marca (lib/foco-demanda.ts). */
+    foco?: string | null
+    marca?: { nome: string } | null
     /** Vem pronto do servidor — a tela não sabe o que é uma aresta. */
     espelho?: EspelhoDoCard | null
     /** Pedido feito pelo quadro da social (selo "Social") e quantas vezes ela cobrou. */
@@ -209,6 +213,11 @@ export function DemandaCard({ demanda, dragHandleProps, arrastavel = false, onDe
           {demanda.eventoGestao && (
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border bg-purple-500/15 text-purple-300 border-purple-500/30 max-w-[140px] truncate" title={demanda.eventoGestao.nome}>
               🎟️ {demanda.eventoGestao.nome}
+            </span>
+          )}
+          {rotuloInstitucional(demanda) && (
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border bg-amber-500/10 text-amber-200 border-amber-500/30 max-w-[170px] truncate" title={rotuloInstitucional(demanda) ?? undefined}>
+              🏷️ {rotuloInstitucional(demanda)}
             </span>
           )}
           {(demanda.produtos?.length ?? 0) > 0 && (() => {

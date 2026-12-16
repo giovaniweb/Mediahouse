@@ -83,6 +83,14 @@ enum AreaDemanda {
   design
 }
 
+// Do que é o vídeo (16/12/2026): de um equipamento ou institucional, de uma
+// marca (o congresso em Paris, a borboleta da Body Health). Nulo nas demandas
+// antigas, que eram todas de equipamento.
+enum FocoDemanda {
+  equipamento
+  institucional
+}
+
 // Departamento deixou de ser enum: a tela de Parâmetros deixava cadastrar
 // "CRM"/"Sistema" e a demanda era recusada na gravação, porque o valor não
 // existia aqui. A fonte da verdade agora é ConfigParametro (grupo
@@ -586,6 +594,10 @@ model Demanda {
   // Proporção da entrega: "9:16" | "16:9" | "1:1". Nulo nas demandas antigas,
   // criadas antes de o formulário perguntar.
   formato       String?
+  // Equipamento | Institucional (FocoDemanda). Institucional leva a marca:
+  // um Fabricante da empresa, a mesma lista do cadastro de Produtos.
+  foco          FocoDemanda?
+  marcaId       String?
 
   // Dados extras por departamento
   campanha          String?
@@ -708,6 +720,7 @@ model Demanda {
   designer          Designer?            @relation(fields: [designerId], references: [id])
   responsavel       Usuario?             @relation("Responsavel", fields: [responsavelId], references: [id])
   linhaProjetoRef   LinhaProjeto?        @relation(fields: [linhaProjetoId], references: [id])
+  marca             Fabricante?          @relation(fields: [marcaId], references: [id], onDelete: SetNull)
   arquivos          Arquivo[]
   historicos        HistoricoStatus[]
   comentarios       Comentario[]
@@ -755,6 +768,7 @@ model Demanda {
   @@index([organizacaoId, statusVisivel])
   @@index([organizacaoId, area, producaoConcluidaEm])
   @@index([mcpTokenId])
+  @@index([marcaId])
   @@map("demandas")
 }
 
@@ -1537,6 +1551,8 @@ model Fabricante {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   produtos      Produto[]
+  /// Demandas institucionais desta marca (Demanda.foco = institucional).
+  demandas      Demanda[]
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 

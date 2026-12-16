@@ -61,6 +61,11 @@ interface KanbanBoardProps {
   openMode?: "modal" | "page"
   /** "Ver todos" do Finalizado: o histórico do departamento deste quadro. */
   historico?: string
+  /**
+   * O "+" da coluna Entrada. Sem ele, leva ao formulário do Audiovisual — que
+   * era o destino também no quadro do Growth, e a arte caía no Audiovisual.
+   */
+  onNovo?: () => void
 }
 
 // Colunas que videomakers externos NÃO podem mover cards para lá (audiovisual)
@@ -74,7 +79,7 @@ const COLUNAS_BLOQUEADAS_VM: string[] = ["para_postar", "finalizado"]
 // deixou o drag-and-drop livre por tanto tempo — ver AUDITORIA-JOB-WORKFLOW §2.1.
 const COLUNAS_BLOQUEADAS_ESPELHO: string[] = ["para_postar", "finalizado"]
 
-export function KanbanBoard({ demandas, onMove, onDelete, onDuplicate, onMarkPosted, papel, labels, colunas, getColuna, colunaParaStatus = AUDIOVISUAL_COLUNA_PARA_STATUS, openMode = "modal", historico = "/historico/audiovisual" }: KanbanBoardProps) {
+export function KanbanBoard({ demandas, onMove, onDelete, onDuplicate, onMarkPosted, papel, labels, colunas, getColuna, colunaParaStatus = AUDIOVISUAL_COLUNA_PARA_STATUS, openMode = "modal", historico = "/historico/audiovisual", onNovo }: KanbanBoardProps) {
   const COLS = colunas ?? COLUNAS
   const colDe = getColuna ?? ((d: Demanda) => d.statusVisivel)
   const savingOrder = useRef(false)
@@ -186,7 +191,9 @@ export function KanbanBoard({ demandas, onMove, onDelete, onDuplicate, onMarkPos
       nome={{ um: "demanda", varios: "demandas", vazio: "Nenhuma demanda nesta etapa." }}
       recolhivel="finalizado"
       verTodos={historico}
-      novo={{ coluna: "entrada", rotulo: "Criar demanda", href: "/demandas?nova=1" }}
+      novo={onNovo
+        ? { coluna: "entrada", rotulo: "Criar demanda", onClick: onNovo }
+        : { coluna: "entrada", rotulo: "Criar demanda", href: "/demandas?nova=1" }}
       bloqueada={isBloqueada}
       arrastoDesligado={orderStatus !== "idle"}
       aviso={orderStatus !== "idle" && (

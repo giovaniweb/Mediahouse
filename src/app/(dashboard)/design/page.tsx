@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useCallback, Suspense } from "react"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import useSWR from "swr"
 import { useSession } from "next-auth/react"
 import { Plus } from "lucide-react"
@@ -12,7 +12,7 @@ import { useTiposGrowth } from "@/components/demandas/SeletorTipoGrowth"
 import { toast } from "sonner"
 import { BarraVisao } from "@/components/demandas/BarraVisao"
 import actionStyles from "@/components/demandas/DemandAction.module.css"
-import { NovaDemandaGrowthModal } from "@/components/demandas/NovaDemandaGrowthModal"
+import { NovaDemandaPorDepartamento } from "@/components/demandas/NovaDemandaPorDepartamento"
 import { DemandaModal } from "@/components/demandas/DemandaModal"
 import type { AbaRapida } from "@/components/demandas/tipos-visao"
 import { fetcher } from "@/lib/fetcher"
@@ -30,8 +30,15 @@ function GrowthKanban() {
   const { data: session } = useSession()
   // O card "Atrasadas" do dashboard do Growth chega com ?atrasadas=1 e abre já
   // no recorte, como no Audiovisual.
-  const atrasadasUrl = useSearchParams().get("atrasadas") === "1"
-  const [showNova, setShowNova] = useState(false)
+  const searchParams = useSearchParams()
+  const router = useRouter()
+  const atrasadasUrl = searchParams.get("atrasadas") === "1"
+  // `?nova=1` abre o formulário (o "Novo pedido" da tela inicial de quem é do
+  // Growth). Fechar tira o parâmetro, para o F5 não reabrir.
+  const abrirNova = searchParams.get("nova") === "1"
+  const [showNovaEstado, setShowNova] = useState(false)
+  const showNova = showNovaEstado || abrirNova
+  const fecharNova = () => { setShowNova(false); if (abrirNova) router.replace("/design", { scroll: false }) }
 
   // Filtros — adaptados às peculiaridades do Growth (pessoas/responsável,
   // linha/projeto, tipo de conteúdo, produto) em vez de videomaker/editor.
@@ -172,13 +179,16 @@ function GrowthKanban() {
           colunaParaStatus={GROWTH_COLUNA_PARA_STATUS}
           openMode="modal"
           historico="/historico/growth"
+          onNovo={() => setShowNova(true)}
         />
       </div>
 
-      <NovaDemandaGrowthModal
+      {/* Abre no Growth; "Vai para" troca para o Audiovisual. */}
+      <NovaDemandaPorDepartamento
         open={showNova}
-        onClose={() => setShowNova(false)}
-        onCreated={() => { setShowNova(false); mutate() }}
+        inicial="growth"
+        onClose={fecharNova}
+        onCreatedGrowth={() => mutate()}
       />
     </div>
   )

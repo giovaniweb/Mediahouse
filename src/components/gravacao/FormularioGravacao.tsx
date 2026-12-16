@@ -48,6 +48,8 @@ import { Seta } from "@/components/demandas/campos-formulario"
 import { EscolhaComBusca } from "@/components/ui/EscolhaComBusca"
 import { CampoBrutos, CampoReferencias, ZonaAnexos, juntarReferencias } from "@/components/demandas/SecaoArquivos"
 import { SeletorProdutos, type Produto } from "@/components/demandas/SeletorProdutos"
+import { useMarcas, type Marca } from "@/components/demandas/SecaoFoco"
+import { FOCOS, focoDe, type Foco } from "@/lib/foco-demanda"
 
 const inputClass =
   "w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 text-white text-sm placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-purple-500/40 transition-colors"
@@ -85,14 +87,17 @@ function Bloco({ id, titulo, dica, children }: { id: string; titulo: string; dic
 }
 
 /** "A gravação": o que as duas portas pedem igual, na ordem da mensagem do WhatsApp. */
-function BlocoGravacao({ c, mudar, produtos, produtoIds, onProdutos, children }: {
+function BlocoGravacao({ c, mudar, produtos, produtoIds, onProdutos, children, focoMarca }: {
   c: CamposGravacao
   mudar: <K extends keyof CamposGravacao>(campo: K, valor: CamposGravacao[K]) => void
   produtos: Produto[]
   produtoIds: string[]
   onProdutos: React.Dispatch<React.SetStateAction<string[]>>
   children?: React.ReactNode
+  /** Equipamento | Institucional — só no Novo Job, e só com marca cadastrada. */
+  focoMarca?: { foco: Foco; onFoco: (f: Foco) => void; marcaId: string; onMarca: (id: string) => void; marcas: Marca[] }
 }) {
+  const comFoco = !!focoMarca && focoMarca.marcas.length > 0
   return (
     <Bloco id="gravacao-onde" titulo="A gravação">
       <div>
@@ -107,7 +112,31 @@ function BlocoGravacao({ c, mudar, produtos, produtoIds, onProdutos, children }:
           ))}
         </div>
       </div>
-      {produtos.length > 0 && (
+      {comFoco && focoMarca && (
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Do que é a gravação">
+            {FOCOS.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={focoMarca.foco === f.id} onClick={() => focoMarca.onFoco(f.id)}
+                className={cn("text-xs font-bold uppercase py-2 rounded-xl border transition-colors",
+                  focoMarca.foco === f.id ? "bg-purple-600/20 border-purple-500 text-purple-200" : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:border-zinc-500")}>
+                {f.nome}
+              </button>
+            ))}
+          </div>
+          {focoMarca.foco === "institucional" ? (
+            <div className="relative">
+              <select aria-label="Marca" value={focoMarca.marcaId} onChange={(e) => focoMarca.onMarca(e.target.value)} className={selectClass}>
+                <option value="">Escolher a marca…</option>
+                {focoMarca.marcas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+              </select>
+              <Seta />
+            </div>
+          ) : produtos.length > 0 && (
+            <SeletorProdutos id="produtos" produtos={produtos} valores={produtoIds} onChange={onProdutos} classeSelect={selectClass} />
+          )}
+        </div>
+      )}
+      {!comFoco && produtos.length > 0 && (
         <Campo id="produtos" label="Equipamento">
           <SeletorProdutos id="produtos" produtos={produtos} valores={produtoIds} onChange={onProdutos} classeSelect={selectClass} />
         </Campo>
@@ -350,6 +379,8 @@ type RascunhoNovoJob = CamposGravacao & {
   novaReferencia: string
   linkBrutos: string
   produtoIds: string[]
+  foco: Foco
+  marcaId: string
 }
 
 function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado: JobCriado) => void }) {
@@ -361,6 +392,9 @@ function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado
   const [novaReferencia, setNovaReferencia] = useState("")
   const [linkBrutos, setLinkBrutos] = useState("")
   const [produtoIds, setProdutoIds] = useState<string[]>([])
+  const [foco, setFoco] = useState<Foco>("equipamento")
+  const [marcaId, setMarcaId] = useState("")
+  const marcas = useMarcas(true)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const mudar = <K extends keyof CamposGravacao>(campo: K, valor: CamposGravacao[K]) => setC((atual) => ({ ...atual, [campo]: valor }))
@@ -383,14 +417,14 @@ function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado
     c.tipo || c.cliente.trim() || c.clienteTelefone.trim() || c.endereco.trim() || c.data || c.hora ||
     c.brinde.trim() || c.levar.trim() || c.observacao.trim() ||
     videomaker || acompanhanteId || anexos.length > 0 || referencias.length > 0 ||
-    novaReferencia.trim() || linkBrutos.trim() || produtoIds.length > 0
+    novaReferencia.trim() || linkBrutos.trim() || produtoIds.length > 0 || marcaId
   )
 
   const { rascunhoRecuperado, limpar: limparRascunho, descartar } = useRascunho<RascunhoNovoJob>({
     chave: "nuflow:rascunho-novo-job-gravacao",
     aberto: true,
     temConteudo,
-    valores: { ...c, videomaker, acompanhanteId, referencias, novaReferencia, linkBrutos, produtoIds },
+    valores: { ...c, videomaker, acompanhanteId, referencias, novaReferencia, linkBrutos, produtoIds, foco, marcaId },
     aoRestaurar: (salvo) => {
       setC({
         ...CAMPOS_VAZIOS,
@@ -405,6 +439,8 @@ function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado
       setNovaReferencia(salvo.novaReferencia ?? "")
       setLinkBrutos(salvo.linkBrutos ?? "")
       setProdutoIds(Array.isArray(salvo.produtoIds) ? salvo.produtoIds : [])
+      setFoco(focoDe(salvo.foco))
+      setMarcaId(salvo.marcaId ?? "")
       setAnexos([])
       setErro(null)
     },
@@ -424,11 +460,13 @@ function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado
     setErro(null)
     if (!c.tipo) return setErro("Escolha o tipo da gravação.")
     if (Number.isNaN(new Date(momentoDaGravacao(c.data, c.hora)).getTime())) return setErro("Confira a data e o horário da gravação.")
+    if (marcas.length > 0 && foco === "institucional" && !marcaId) return setErro("Escolha a marca da gravação institucional.")
 
     setEnviando(true)
     try {
       const corpo = corpoDoNovoJob({
         ...c, videomaker, linkBrutos, produtoIds,
+        ...(marcas.length > 0 ? { foco, marcaId } : {}),
         acompanhante: pessoaAcompanha,
         referencia: juntarReferencias(referencias, novaReferencia),
       })
@@ -483,7 +521,8 @@ function NovoJob({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (criado
       {rascunhoRecuperado && <BannerRascunho aoDescartar={descartar} />}
 
       <form onSubmit={enviar} className="space-y-6" aria-busy={enviando}>
-        <BlocoGravacao c={c} mudar={mudar} produtos={produtos} produtoIds={produtoIds} onProdutos={setProdutoIds}>
+        <BlocoGravacao c={c} mudar={mudar} produtos={produtos} produtoIds={produtoIds} onProdutos={setProdutoIds}
+          focoMarca={{ foco, onFoco: setFoco, marcaId, onMarca: setMarcaId, marcas }}>
           {c.data && (
             <p className="text-xs text-zinc-500">
               Prazo: {dataBR(c.data)} · Prioridade {alta ? <span className="text-orange-300">Alta</span> : "Normal"}

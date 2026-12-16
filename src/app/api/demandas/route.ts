@@ -215,6 +215,7 @@ export async function GET(req: NextRequest) {
         responsaveis: { select: { usuario: { select: { id: true, nome: true, tipo: true } } } },
         linhaProjetoRef: { select: { id: true, nome: true } },
         produtos: { select: { produto: { select: { nome: true } } } },
+        marca: { select: { nome: true } },
         eventoGestao: { select: { id: true, nome: true } },
         // Só os rótulos congelados: as relações da aresta atravessam a fronteira
         // entre empresas, e esta lista é servida para os dois lados.
