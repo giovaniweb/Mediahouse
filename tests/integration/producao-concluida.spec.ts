@@ -117,7 +117,7 @@ describe("aprovação do cliente conclui a produção", () => {
     await responder(id, "aprovar")
     const primeira = (await ler(id)).producaoConcluidaEm!
     await responder(id, "feedback")
-    expect(await ler(id)).toMatchObject({ statusInterno: "ajuste_solicitado", statusVisivel: "aprovacao", producaoConcluidaEm: null })
+    expect(await ler(id)).toMatchObject({ statusInterno: "ajuste_solicitado", statusVisivel: "edicao", producaoConcluidaEm: null })
     // O histórico guarda a aprovação anterior.
     expect(await db.historicoStatus.count({ where: { demandaId: id, statusNovo: "aprovado" } })).toBe(1)
     await responder(id, "aprovar")

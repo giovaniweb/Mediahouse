@@ -328,7 +328,8 @@ export const PROXIMA_ACAO: Record<StatusInterno, string> = {
   editando:                     "Em edição",
   edicao_finalizada:            "Aguardando aprovação",
   revisao_pendente:             "Aguardando aprovação",
-  ajuste_solicitado:            "Ajuste solicitado",
+  // Diz o que fazer, não o estado: o bloco do ajuste logo acima já diz o quê.
+  ajuste_solicitado:            "Enviar a nova versão com o ajuste",
   impedimento:                  "Bloqueado",
   aprovado:                     "Aguardando publicação",
   postagem_pendente:            "Aguardando publicação",

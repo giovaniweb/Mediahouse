@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangle, Calendar, Trash2, User, Pencil, Copy, MessageCircle, Paperclip } from "lucide-react"
+import { AlertTriangle, Calendar, Trash2, User, Pencil, Copy, MessageCircle, Paperclip, RotateCcw } from "lucide-react"
 import styles from "./DemandCardModern.module.css"
 import { cn } from "@/lib/utils"
 import { estaAtrasada, diasDeAtraso, STATUS_PRAZO_PAUSADO } from "@/lib/status"
@@ -58,6 +58,8 @@ interface DemandaCardProps {
     produtos?: { produto?: { nome: string } | null }[]
     /** Vem pronto do servidor — a tela não sabe o que é uma aresta. */
     espelho?: EspelhoDoCard | null
+    /** Ajuste pedido esperando a nova versão (lib/ajuste-da-entrega.ts), do servidor. */
+    ajuste?: { resumo: string; pedidoPor: string; quando: string } | null
     /** Pedido feito pelo quadro da social (selo "Social") e quantas vezes ela cobrou. */
     socialId?: string | null
     cobrancas?: number
@@ -123,7 +125,7 @@ export function DemandaCard({ demanda, dragHandleProps, arrastavel = false, onDe
           demanda.prioridade === "alta" && "border-l-[3px] border-l-orange-500",
           // Status visuais sobrepõem prioridade — usa valores reais do StatusInterno
           demanda.statusInterno === "aprovado" && "border-l-[3px] border-l-green-400 bg-green-950/10",
-          demanda.statusInterno === "ajuste_solicitado" && "border-l-[3px] border-l-red-500 bg-red-950/20",
+          (demanda.ajuste || demanda.statusInterno === "ajuste_solicitado") && "border-l-[3px] border-l-amber-400 bg-amber-950/15",
           demanda.statusVisivel === "finalizado" && "border-l-[3px] border-l-emerald-500 opacity-80",
           // Cobertura aguardando confirmação de VM
           aguardandoVM && "border-l-[3px] border-l-amber-400 bg-amber-950/10",
@@ -186,6 +188,21 @@ export function DemandaCard({ demanda, dragHandleProps, arrastavel = false, onDe
           </a>
           {arrastavel && <AlcaArrastar />}
         </div>
+
+        {/* Ajuste pedido: o card voltou para a Edição com um pedido em cima. Sem
+            isto, quem cuida do quadro via só mais um card em edição e precisava
+            abrir para saber que era retrabalho, e o quê (Giovani, 16/12/2026). */}
+        {demanda.ajuste && (
+          <div className="mb-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5" data-ajuste-pedido>
+            <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+              <RotateCcw className="w-3 h-3 shrink-0" aria-hidden /> Ajuste pedido
+              <span className="font-normal normal-case tracking-normal text-amber-300/70">· {new Date(demanda.ajuste.quando).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" })}</span>
+            </p>
+            <p className="mt-0.5 text-[11px] leading-snug text-amber-100/90 line-clamp-2" title={`${demanda.ajuste.pedidoPor}: ${demanda.ajuste.resumo}`}>
+              “{demanda.ajuste.resumo}”
+            </p>
+          </div>
+        )}
 
         <div className={cn("flex flex-wrap gap-1 mb-2", styles.tags)}>
           {isOverdue && (

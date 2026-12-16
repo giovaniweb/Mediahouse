@@ -44,6 +44,8 @@ interface Editor {
   emListaNegra: boolean
   cargaLimite: number
   demandas: Array<{ id: string; codigo: string; titulo: string; prioridade: string; statusVisivel: string }>
+  /** Entregue, aguardando aprovação: fora da carga, a vez é de quem aprova (16/12/2026). */
+  aguardandoAprovacao?: number
 }
 
 export default function EquipePage() {
@@ -247,6 +249,11 @@ export default function EquipePage() {
                           style={{ width: `${pct}%` }}
                         />
                       </div>
+                      {(ed.aguardandoAprovacao ?? 0) > 0 && (
+                        <p className="text-[11px] text-sky-300/80 mt-1">
+                          + {ed.aguardandoAprovacao} entregue{ed.aguardandoAprovacao === 1 ? "" : "s"}, aguardando aprovação
+                        </p>
+                      )}
                     </div>
 
                     {/* Habilidades */}

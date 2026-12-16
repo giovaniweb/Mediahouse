@@ -10,6 +10,7 @@ import type { Prisma } from "@prisma/client"
 import type { Session } from "next-auth"
 import { ehGestor } from "@/lib/papel"
 import { escopoComEspelho } from "@/lib/compartilhamento"
+import { filtroDeArea } from "@/lib/trava-de-area"
 
 // Monta o filtro de demandas ligadas a um usuário dentro de uma organização.
 // Resolve os espelhos profissionais (Videomaker/Editor/Designer têm id próprio,
@@ -128,7 +129,9 @@ export async function oQueOUsuarioVe(usuarioId: string, organizacaoId: string, g
     escopoDeDemandas(usuarioId, organizacaoId, gestor),
   ])
   const and: Prisma.DemandaWhereInput[] = [escopoComEspelho(organizacaoId)]
-  if (area) and.push({ area })
+  // A trava de área não esconde o que a própria pessoa pediu (lib/trava-de-area.ts).
+  const porArea = filtroDeArea(area, null, usuarioId)
+  if (porArea) and.push(porArea)
   if (minhas) and.push(minhas)
   return { AND: and }
 }

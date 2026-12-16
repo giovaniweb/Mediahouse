@@ -1,6 +1,7 @@
 import { filtroFilaTrabalho, estadoHistorico } from "@/lib/acervo-regras"
 import { numeroPagina } from "@/lib/publicacao-midia"
 import { NextRequest, NextResponse } from "next/server"
+import { ajusteEmAberto } from "@/lib/ajuste-da-entrega"
 import { auth } from "@/lib/auth"
 import { ehGestor } from "@/lib/papel"
 import { prisma } from "@/lib/prisma"
@@ -8,6 +9,7 @@ import { STATUS_PRAZO_PAUSADO } from "@/lib/status"
 import { getOrgId, semOrg } from "@/lib/org"
 import { whereResponsavel } from "@/lib/responsaveis"
 import { areaTravadaDaPessoa, escopoDeDemandas, filtroMinhasDemandas } from "@/lib/escopo-demanda"
+import { filtroDeArea } from "@/lib/trava-de-area"
 import { veNotaDoVideomaker } from "@/lib/permissoes-server"
 import type { Prisma } from "@prisma/client"
 import { inicioDoDia, somarDias } from "@/lib/datas"
@@ -40,7 +42,7 @@ export async function GET(req: NextRequest) {
   const offset = offsetParam && /^\d{1,7}$/.test(offsetParam) ? Number(offsetParam) : 0
   const videomakerId = searchParams.get("videomakerId") ?? undefined
   const designerId = searchParams.get("designerId") ?? undefined
-  let area = searchParams.get("area") ?? undefined
+  const areaPedida = searchParams.get("area") ?? undefined
   const eventoGestaoId = searchParams.get("eventoGestaoId") ?? undefined
   // Growth: filtro por responsável (Usuario interno) e por linha/projeto
   const responsavelId = searchParams.get("responsavelId") ?? undefined
@@ -52,8 +54,9 @@ export async function GET(req: NextRequest) {
   // `verTodasDemandas`. É isso que o painel edita: mudar a área de alguém muda o
   // que ele vê, sem tocar em código.
   // A regra mora em lib/escopo-demanda.ts — o assistente (MCP) usa a mesma.
+  // A trava nunca esconde o que a própria pessoa pediu (lib/trava-de-area.ts).
   const travada = await areaTravadaDaPessoa(session.user.id, organizacaoId, ehGestor(session))
-  if (travada) area = travada
+  const filtroArea = filtroDeArea(travada, areaPedida, session.user.id)
 
   // Escopo "minhas demandas": explícito via ?mine=1, ou imposto quando a pessoa
   // NÃO tem `verTodasDemandas` — a regra mora em lib/escopo-demanda.ts, a mesma
@@ -72,7 +75,7 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {}
   const and: Prisma.DemandaWhereInput[] = [escopoComEspelho(organizacaoId)]
   if (searchParams.get("filaTrabalho") === "1") and.push(filtroFilaTrabalho())
-  if (area) where.area = area
+  if (filtroArea) and.push(filtroArea)
   if (departamento) where.departamento = departamento
   if (prioridade) where.prioridade = prioridade
   if (statusVisivel) where.statusVisivel = statusVisivel
@@ -220,6 +223,9 @@ export async function GET(req: NextRequest) {
         // entre empresas, e esta lista é servida para os dois lados.
         compartilhamentos: { where: { revogadoEm: null }, select: SELECT_ESPELHO },
         _count: { select: { comentarios: true, arquivos: true } },
+        // A última versão enviada: se voltou com ajuste e o card está na edição,
+        // o quadro mostra o selo "Ajuste pedido" com o resumo (lib/ajuste-da-entrega).
+        aprovacoesVideo: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, comentario: true, aprovadoPor: true, updatedAt: true } },
         ...(comPagamento && {
           custos: { where: { organizacaoId }, select: { statusPagamento: true, pago: true } },
           notasFiscais: { select: { status: true } },
@@ -250,9 +256,9 @@ export async function GET(req: NextRequest) {
   //
   // O card de OUTRA empresa (espelho) sai pela lista branca: sem token, nota,
   // pagamento, cliente final, quem pediu nem os outros parceiros da dona.
-  const comEspelho = demandas.map(({ compartilhamentos, ...d }) => {
+  const comEspelho = demandas.map(({ compartilhamentos, aprovacoesVideo, ...d }) => {
     const espelho = espelhoDoCard(compartilhamentos, organizacaoId)
-    const card = { ...d, estadoHistorico: estadoHistorico(d.statusVisivel, d.finalizadaEm) }
+    const card = { ...d, estadoHistorico: estadoHistorico(d.statusVisivel, d.finalizadaEm), ajuste: ajusteEmAberto({ statusInterno: d.statusInterno, ultima: aprovacoesVideo[0] }) }
     if (d.organizacaoId === organizacaoId) return { ...card, espelho }
     return { ...projecaoDoEspelho(card, espelho?.contraparte ?? "Empresa parceira", { paraExecutor: !ehGestor(session) }), espelho }
   })

@@ -16,7 +16,7 @@ import { NFUploadModal } from "@/components/demandas/NFUploadModal"
 import { fetcher } from "@/lib/fetcher"
 import { EtiquetaEmpresa, temMaisDeUmaEmpresa, type EmpresaEtiqueta } from "@/components/EtiquetaEmpresa"
 import { formatarData, formatarDataCurta, prazoVencido } from "@/lib/datas"
-import { producaoConcluida } from "@/lib/status"
+import { resumirEntregas, trabalhoDoExecutorAberto } from "@/lib/entrega-executor"
 
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -142,6 +142,7 @@ export function VideomakerDashboard() {
     linkBrutos?: string | null; linkFinal?: string | null;
     linkFolderBrutos?: string | null; linkFolderFinal?: string | null;
     finalizadaEm?: string | null; createdAt: string; updatedAt?: string;
+    producaoConcluidaEm?: string | null; entregueParaAprovacaoEm?: string | null;
     // O videomaker é da rede: a lista pode misturar empresas.
     empresa?: EmpresaEtiqueta;
   }> = vm?.demandas ?? []
@@ -154,8 +155,10 @@ export function VideomakerDashboard() {
   const multiempresa = temMaisDeUmaEmpresa(demandas)
 
   // Separar demandas: ativas vs coberturas (para pastas)
-  // Aprovado pelo cliente: a missão do videomaker terminou (10/12/2026).
-  const demandasAtivas = demandas.filter(d => !producaoConcluida(d))
+  // Aprovado pelo cliente: a missão do videomaker terminou (10/12/2026). E
+  // entregue para aprovar também (16/12/2026): a vez é de quem aprova.
+  const demandasAtivas = demandas.filter(trabalhoDoExecutorAberto)
+  const entregas = resumirEntregas(demandas)
   const coberturas = demandas.filter(d => d.tipoVideo?.toLowerCase().includes("cobertura"))
   // Demandas aguardando confirmação de cobertura
   const aguardandoConfirmacao = demandas.filter(d => d.statusInterno === "videomaker_notificado")
@@ -326,6 +329,16 @@ export function VideomakerDashboard() {
               </Link>
             </div>
 
+            {entregas.entregues > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3 text-xs" aria-label="Suas entregas">
+                <span className="rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-300 px-2.5 py-1">
+                  Entregue, aguardando aprovação: <strong>{entregas.aguardandoAprovacao}</strong>
+                </span>
+                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-2.5 py-1">
+                  Aprovado: <strong>{entregas.aprovadas}</strong>
+                </span>
+              </div>
+            )}
             {demandasAtivas.length === 0 ? (
               <div className="bg-zinc-900/50 border border-zinc-800 rounded-xl p-8 text-center">
                 <CheckCircle2 className="w-8 h-8 text-zinc-600 mx-auto mb-2" />

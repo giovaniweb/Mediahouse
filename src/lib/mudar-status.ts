@@ -481,7 +481,7 @@ async function notificarMudancaKanban(aviso: Omit<DadosAvisoKanban, "telefonesGe
     })
 
     await Promise.allSettled(
-      destinatarios.filter((d) => !soEditor || d.papel === "editor").map((d) => sendWhatsappMessage(d.telefone, d.mensagem, demandaId, organizacaoId, { arte: d.arte, aviso: categoriaDoKanban(d.papel) }))
+      destinatarios.filter((d) => !soEditor || d.papel === "editor").map((d) => sendWhatsappMessage(d.telefone, d.mensagem, demandaId, organizacaoId, { arte: d.arte, aviso: categoriaDoKanban(d.papel), ...(d.chave ? { chave: d.chave } : {}) }))
     )
     // Parabéns de job finalizado, para quem executou (lib/kanban-avisos.ts). A
     // gravação externa tem o dela, na conclusão (lib/avisos-gravacao-textos.ts).

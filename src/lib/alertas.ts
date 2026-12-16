@@ -92,6 +92,8 @@ export const TIPOS_PENDENTES: Record<string, (ctx: Contexto) => boolean> = {
  */
 export const TIPOS_FATO = [
   "video_aprovado",
+  // A versão nova de um ajuste chegou (rota /api/aprovacao-video, 16/12/2026).
+  "nova_versao_entrega",
   "nova_demanda_audiovisual",
   "demanda_externa",
   "demanda_email",

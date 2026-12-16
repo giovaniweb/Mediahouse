@@ -16,7 +16,7 @@ type Metrics = {
 type Data = {
   metricas?: Metrics;
   alertasAtivos?: ComponentProps<typeof AlertasIA>["alertas"];
-  cargaEditores?: { id: string; nome: string; cargaAtual: number; cargaLimite: number; status: string }[];
+  cargaEditores?: { id: string; nome: string; cargaAtual: number; cargaLimite: number; status: string; aguardandoAprovacao?: number }[];
   // Onde as demandas esperam (PR #86): uma linha por etapa ativa, com dias médios.
   gargalos?: GargaloEtapa[];
   operacional?: { noPrazoPercentual: number | null; tempoMedioDias: number | null } | null;
@@ -74,7 +74,7 @@ export function DashboardPreview({ data, loading, b2c, ideias, seletor }: Props)
           {!loading && !data?.cargaEditores?.length && <p className={styles.muted}>Nenhum editor cadastrado.</p>}
           {data?.cargaEditores?.map(editor => <Link key={editor.id} href={`/equipe/${editor.id}`} className={styles.person}>
             <span className={styles.avatar} aria-hidden="true">{editor.nome.slice(0,1)}</span>
-            <div><strong>{editor.nome}</strong><small>{editor.cargaAtual} demanda(s) em aberto</small></div>
+            <div><strong>{editor.nome}</strong><small>{editor.cargaAtual} demanda(s) em aberto{editor.aguardandoAprovacao ? ` · ${editor.aguardandoAprovacao} aguardando aprovação` : ""}</small></div>
             <span className={styles.badge} data-state={editor.status}>{editor.status === "sobrecarga" ? "Sobrecarga" : editor.status === "atencao" ? "Atenção" : "Dentro do limite"}</span>
           </Link>)}
         </div>

@@ -146,6 +146,8 @@
 .ajustePedido strong { display:block; font-size:14px; font-weight:600; color:#ffe2b3; }
 .ajustePedido p { margin-top:6px; color:#f3e6d0; font-size:14.5px; line-height:1.6; overflow-wrap:anywhere; }
 .ajustePedido small { display:block; margin-top:8px; color:#a2a5b9; font-size:12px; }
+.ajustePedido p.ajusteFalta { margin-top:10px; padding-top:10px; border-top:1px solid #f0b45a33; color:#e9dcc6; font-size:13.5px; line-height:1.55; }
+.ajustePedido p.ajusteFalta b { color:#ffe2b3; font-weight:600; }
 /* Recolhível da gravação externa (DemandaDetalhe → Recolhivel): o que não é do
    dia a dia fica fechado no fim do card, na mesma superfície das seções. */
 .recolhivel { border:1px solid #303342; border-radius:14px; background:#191c24; }

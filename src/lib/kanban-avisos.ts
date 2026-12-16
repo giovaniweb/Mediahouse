@@ -10,6 +10,7 @@ import { entregaPecaVisual } from "@/lib/growth-conteudo"
 import { variar } from "@/lib/variacao"
 import { arteDoKanban, arteDoParabens, type FamiliaArte } from "@/lib/avisos-arte"
 import { gestaoAvisadaNaHora } from "@/lib/avisos-gestao"
+import { chaveDaEntregaPronta } from "@/lib/ajuste-da-entrega"
 
 export type DestinatarioKanban =
   | "videomaker" | "solicitante" | "gestor" | "editor" | "executor"
@@ -152,9 +153,9 @@ export function mensagemKanban(
     },
     ajuste_solicitado: {
       solicitante: `🔄 Recebemos seu retorno sobre ${ref} e já estamos ajustando. Avisamos quando a nova versão sair.`,
-      gestor: `🔄 Ajustes pedidos em ${ref} — quem produz já foi avisado.`,
-      editor: `🔄 O cliente pediu ajustes em ${ref}${extra ? `:\n\n_"${extra}"_` : "."}\n\nO retorno completo está no sistema.`,
-      executor: `🔄 O cliente pediu ajustes em ${ref}${extra ? `:\n\n_"${extra}"_` : "."}\n\nO retorno completo está no sistema.`,
+      gestor: `🔄 Ajustes pedidos em ${ref} — voltou para Edição, e quem produz já foi avisado.`,
+      editor: `🔄 O cliente pediu ajustes em ${ref}${extra ? `:\n\n_"${extra}"_` : "."}\n\nO card voltou para Edição. O retorno completo está no sistema.`,
+      executor: `🔄 O cliente pediu ajustes em ${ref}${extra ? `:\n\n_"${extra}"_` : "."}\n\nO card voltou para Fazendo. O retorno completo está no sistema.`,
     },
     // Quem fez recebe o parabéns (parabensDoJob, abaixo), não este aviso.
     postado: {
@@ -225,6 +226,12 @@ export interface AvisoDestinatario {
   papel: DestinatarioKanban | "social"
   /** Arte que acompanha o aviso (lib/avisos-arte.ts); null para quem pediu. */
   arte: FamiliaArte | null
+  /**
+   * Chave própria na fila do WhatsApp, quando a mesma notícia também sai de
+   * outro lugar. "Pronto para você aprovar" sai da rota do link (que diz se é
+   * a versão nova de um ajuste) e daqui; com a mesma chave, sai uma só.
+   */
+  chave?: string
 }
 
 /**
@@ -257,7 +264,10 @@ export function destinatariosDoAviso(d: DadosAvisoKanban): AvisoDestinatario[] {
     if (k === autorChave) return   // não avisar quem acabou de fazer a mudança
     if (jaAvisado.has(k)) return   // mesma pessoa em dois papéis
     jaAvisado.add(k)
-    saida.push({ telefone, mensagem, papel, arte: arteDoKanban(statusNovo, papel, d.isGrowth ?? false, d.tipoEntrega === undefined || entregaPecaVisual(d.tipoEntrega)) })
+    const chaveFila = papel === "solicitante" && statusNovo === "revisao_pendente" && d.linkAprovacao && /^https?:\/\//i.test(d.linkAprovacao)
+      ? chaveDaEntregaPronta(d.linkAprovacao, telefone)
+      : undefined
+    saida.push({ telefone, mensagem, papel, arte: arteDoKanban(statusNovo, papel, d.isGrowth ?? false, d.tipoEntrega === undefined || entregaPecaVisual(d.tipoEntrega)), ...(chaveFila ? { chave: chaveFila } : {}) })
   }
 
   const texto = (papel: DestinatarioKanban) =>

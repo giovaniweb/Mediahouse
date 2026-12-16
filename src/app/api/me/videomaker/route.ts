@@ -42,6 +42,8 @@ export async function GET() {
           linkFolderBrutos: true,
           linkFolderFinal: true,
           finalizadaEm: true,
+          producaoConcluidaEm: true,
+          entregueParaAprovacaoEm: true,
           createdAt: true,
           organizacaoId: true,
         },
