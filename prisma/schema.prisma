@@ -228,6 +228,7 @@ model Usuario {
   cutflowPuxadas      CutflowPuxada[]
   tokensMcp           TokenMcp[]
   preferenciasAviso   PreferenciaAviso[]
+  resumoDestinatarios ResumoSemanalDestinatario[]
 
   @@map("usuarios")
 }
@@ -2401,6 +2402,7 @@ model ProducaoManual {
 model Organizacao {
   preferenciasAviso PreferenciaAviso[]
   tiposDemandaGrowth TipoDemandaGrowth[]
+  resumoDestinatarios ResumoSemanalDestinatario[]
   lancamentosSetor LancamentoSetor[]
   materiaisVideomaker MaterialVideomaker[]
   cutflowSessoes CutflowSessao[]
@@ -3205,4 +3207,24 @@ model AceiteTermos {
 
   @@index([organizacaoId, titularTipo, titularId, createdAt])
   @@map("aceites_termos")
+}
+
+// Relatório de sexta (16/12/2026): quem recebe a imagem do resumo da semana de
+// cada departamento. Sem linha para o departamento, vale o padrão (admin e
+// gestores da área). Migration 20261216000000_resumo_semanal_destinatarios.
+model ResumoSemanalDestinatario {
+  id            String   @id @default(cuid())
+  organizacaoId String
+  /// "audiovisual" | "growth"
+  area          String
+  usuarioId     String
+  criadoPorId   String?
+  createdAt     DateTime @default(now())
+
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, area, usuarioId])
+  @@index([organizacaoId])
+  @@map("resumo_semanal_destinatarios")
 }

@@ -107,6 +107,11 @@ describe("resumo da semana", () => {
     expect(av.listaEntregues.map((e) => e.codigo)).toEqual([`${p}-av-e2`, `${p}-av-e1`])
     expect(av.listaEntregues[1]).toMatchObject({ detalhe: "Vera Externa", href: `/demandas/${p}-av-e1` })
     expect(av.movimento).toEqual({ criadas: 1, andaram: 1, ajustes: 1 })
+    // Mês e ano até o domingo 13/12: e1, e2 e o de 02/12; e3 (14/12) fica de fora.
+    expect(av.acumulado).toEqual({
+      mes: { de: "2026-12-01", ate: "2026-12-13", entregues: 3, criadas: 1 },
+      ano: { de: "2026-01-01", ate: "2026-12-13", entregues: 3, criadas: 1 },
+    })
     const col = Object.fromEntries(av.abertas.colunas.map((c) => [c.id, c.demandas]))
     expect(col).toEqual({ entrada: 1, producao: 2, edicao: 0, aprovacao: 2, para_postar: 1 })
     expect(av.abertas.total).toBe(6)
@@ -125,6 +130,7 @@ describe("resumo da semana", () => {
     expect(g.entregues).toMatchObject({ total: 1, anterior: 0 })
     expect(g.listaEntregues).toEqual([expect.objectContaining({ codigo: `${p}-g-e1`, detalhe: "Gestora Ana" })])
     expect(g.movimento).toEqual({ criadas: 0, andaram: 1, ajustes: 0 })
+    expect(g.acumulado.mes).toMatchObject({ entregues: 1, criadas: 0 })
     const col = Object.fromEntries(g.abertas.colunas.map((c) => [c.id, c.demandas]))
     expect(col).toMatchObject({ fazendo: 1, para_aprovacao: 1, programado: 1 })
     expect(g.atrasadas).toBe(1)
@@ -137,6 +143,7 @@ describe("resumo da semana", () => {
     const av = ficha(await (await resumo(req())).json(), "audiovisual")
     expect(av.emCurso).toBe(true)
     expect(av.entregues).toMatchObject({ total: 1, anterior: 2 })
+    expect(av.acumulado.mes).toMatchObject({ de: "2026-12-01", ate: "2026-12-20", entregues: 4 })
     expect(av.gravacoes).toMatchObject({ feitas: 0, proximas: 1 })
     expect(av.gravacoes!.lista[0]).toMatchObject({ codigo: `${p}-job-sexta`, feita: false, href: `/jobs/${p}-job-sexta` })
     expect(av.gravacoes!.lista[0].detalhe).toContain("Sex, 18/12 · 14:00")

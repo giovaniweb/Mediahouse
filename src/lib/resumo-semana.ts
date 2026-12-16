@@ -44,7 +44,16 @@ export type FichaDaSemana = {
   aguardandoCliente: { total: number; mediaDias: number | null; maisAntigos: (ItemDoResumoSemanal & { dias: number })[] }
   gravacoes: { feitas: number; proximas: number | null; lista: (ItemDoResumoSemanal & { feita: boolean })[] } | null
   listaEntregues: ItemDoResumoSemanal[]
+  /** Do dia 1 do mês (e de 1º de janeiro) até o fim da semana. Abertas é foto de agora: fica uma vez só. */
+  acumulado: { mes: Acumulado; ano: Acumulado }
   geradoEm: string
+}
+
+export type Acumulado = { de: string; ate: string; entregues: number; criadas: number }
+
+/** O mês e o ano da semana, contados até o domingo dela (o mês é o do domingo). */
+export function periodosAcumulados(semana: Semana): { mes: Semana; ano: Semana } {
+  return { mes: { de: `${semana.ate.slice(0, 7)}-01`, ate: semana.ate }, ano: { de: `${semana.ate.slice(0, 4)}-01-01`, ate: semana.ate } }
 }
 
 /** Quantos itens as listas curtas mostram. */
@@ -106,11 +115,18 @@ export async function fichaDaSemana(organizacaoId: string, area: AreaDoResumo, s
   const janelaJobs = { gte: meiaNoiteUtc(somarDias(semana.de, -1)), lt: meiaNoiteUtc(somarDias(emCurso && limiteProximas > semana.ate ? limiteProximas : semana.ate, 2)) }
 
   // As métricas abrem o próprio contexto da empresa.
-  const [operacional, anterior, concluidas] = await Promise.all([
+  const periodos = periodosAcumulados(semana)
+  const [operacional, anterior, concluidas, doMes, doAno] = await Promise.all([
     metricasOperacionais(organizacaoId, atual),
     metricasOperacionais(organizacaoId, recorte(semanaAntes(semana))),
     carregarConcluidas(organizacaoId, atual),
+    metricasOperacionais(organizacaoId, recorte(periodos.mes)),
+    metricasOperacionais(organizacaoId, recorte(periodos.ano)),
   ])
+  const acumulado = {
+    mes: { ...periodos.mes, entregues: doMes.concluidas, criadas: doMes.criadas },
+    ano: { ...periodos.ano, entregues: doAno.concluidas, criadas: doAno.criadas },
+  }
   const growth = area === "growth" ? await painelGrowth(organizacaoId) : null
 
   return comOrg(organizacaoId, async () => {
@@ -225,7 +241,7 @@ export async function fichaDaSemana(organizacaoId: string, area: AreaDoResumo, s
       area, semana, emCurso,
       entregues: { total: operacional.concluidas, anterior: anterior.concluidas, videos: operacional.entregaveis },
       movimento: { criadas: operacional.criadas, ...contarMovimento(area, historicos) },
-      abertas, atrasadas, aguardandoCliente, gravacoes, listaEntregues,
+      abertas, atrasadas, aguardandoCliente, gravacoes, listaEntregues, acumulado,
       geradoEm: agora.toISOString(),
     }
   })

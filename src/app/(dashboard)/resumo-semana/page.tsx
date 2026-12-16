@@ -10,11 +10,13 @@ import { toast } from "sonner"
 import { Copy, Printer } from "lucide-react"
 import { Header } from "@/components/layout/Header"
 import { FichaDaSemanaCard } from "@/components/resumo-semana/FichaDaSemana"
+import { ImagemDaFicha } from "@/components/resumo-semana/ImagemDaFicha"
+import { RelatorioDeSexta } from "@/components/resumo-semana/RelatorioDeSexta"
 import styles from "@/components/resumo-semana/ResumoSemana.module.css"
 import { fetcher } from "@/lib/fetcher"
 import { useMe } from "@/hooks/usePermissoes"
 import { acessoDasAreas } from "@/lib/painel-departamento"
-import type { FichaDaSemana } from "@/lib/resumo-semana"
+import type { AreaDoResumo, FichaDaSemana } from "@/lib/resumo-semana"
 import { textoDoResumo } from "@/lib/resumo-semana-texto"
 import { intervaloDaSemana, rotuloDaSemana, semanaAtual, ultimasSemanas } from "@/lib/semana"
 
@@ -24,6 +26,7 @@ export default function ResumoDaSemanaPage() {
   const { data: me } = useMe()
   const acesso = acessoDasAreas(me)
   const [semana, setSemana] = useState(() => semanaAtual().de)
+  const [imagem, setImagem] = useState<AreaDoResumo | null>(null)
   const opcoes = ultimasSemanas(12)
   const escolhida = opcoes.find((s) => s.de === semana) ?? opcoes[0]
   const rotulo = rotuloDaSemana(escolhida)
@@ -66,12 +69,14 @@ export default function ResumoDaSemanaPage() {
       </div>}
       {acesso?.gestor && !error && !fichas && <p role="status" className={styles.vazio}>Carregando o resumo…</p>}
       {fichas && <div className={styles.fichas} data-uma={fichas.length === 1}>
-        {fichas.map((f) => <FichaDaSemanaCard key={f.area} ficha={f} />)}
+        {fichas.map((f) => <FichaDaSemanaCard key={f.area} ficha={f} onVerImagem={() => setImagem(f.area)} />)}
       </div>}
       {fichas && <p className={styles.nota}>
         Entregues e movimento contam a semana escolhida. Abertas, atrasadas e aguardando o cliente são de agora.
         Andar de coluna conta cada card uma vez, mesmo que tenha andado mais.
       </p>}
+      {acesso?.gestor && <RelatorioDeSexta />}
+      <ImagemDaFicha area={imagem} semana={semana} onFechar={() => setImagem(null)} />
     </main>
   </>
 }

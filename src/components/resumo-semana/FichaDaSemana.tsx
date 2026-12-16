@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { Image as ImageIcon } from "lucide-react"
 import type { FichaDaSemana } from "@/lib/resumo-semana"
 import { NOME_DA_AREA, comparacao } from "@/lib/resumo-semana-texto"
 import { intervaloDaSemana } from "@/lib/semana"
@@ -17,7 +18,7 @@ function Item({ item, selo }: { item: { codigo: string; titulo: string; detalhe:
   </Link>
 }
 
-export function FichaDaSemanaCard({ ficha: f }: { ficha: FichaDaSemana }) {
+export function FichaDaSemanaCard({ ficha: f, onVerImagem }: { ficha: FichaDaSemana; onVerImagem?: () => void }) {
   const diff = f.entregues.total - f.entregues.anterior
   const max = Math.max(1, ...f.abertas.colunas.map((c) => c.demandas))
   const espera = f.aguardandoCliente
@@ -25,6 +26,7 @@ export function FichaDaSemanaCard({ ficha: f }: { ficha: FichaDaSemana }) {
     <div className={styles.fichaTopo}>
       <h2 id={`ficha-${f.area}`}>{NOME_DA_AREA[f.area]}</h2>
       <span>{intervaloDaSemana(f.semana)}</span>
+      {onVerImagem && <button type="button" className={`${styles.botao} ${styles.botaoNeutro} ${styles.botaoPequeno}`} onClick={onVerImagem}><ImageIcon size={14} aria-hidden /> Ver imagem</button>}
     </div>
 
     <div className={styles.destaque}>
@@ -43,6 +45,17 @@ export function FichaDaSemanaCard({ ficha: f }: { ficha: FichaDaSemana }) {
         <div className={styles.numero}><strong>{f.movimento.andaram}</strong><span>andaram de coluna</span></div>
         <div className={styles.numero}><strong>{f.movimento.ajustes}</strong><span>{f.movimento.ajustes === 1 ? "pedido de ajuste" : "pedidos de ajuste"}</span></div>
       </div>
+    </div>
+
+    <div className={styles.bloco}>
+      <h3>Acumulado</h3>
+      <table className={styles.acumulado}>
+        <thead><tr><th /><th>Semana</th><th>Mês <small>{intervaloDaSemana(f.acumulado.mes)}</small></th><th>Ano <small>{intervaloDaSemana(f.acumulado.ano)}</small></th></tr></thead>
+        <tbody>
+          <tr><th>Entregues</th><td>{f.entregues.total}</td><td>{f.acumulado.mes.entregues}</td><td>{f.acumulado.ano.entregues}</td></tr>
+          <tr><th>Criadas</th><td>{f.movimento.criadas}</td><td>{f.acumulado.mes.criadas}</td><td>{f.acumulado.ano.criadas}</td></tr>
+        </tbody>
+      </table>
     </div>
 
     <div className={styles.bloco}>

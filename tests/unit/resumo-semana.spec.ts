@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest"
 import { diasDesde, intervaloDaSemana, lerSemana, rotuloDaSemana, semanaAntes, semanaAtual, semanaDoDia, ultimasSemanas } from "@/lib/semana"
 import { recorteMetricas } from "@/lib/metricas-recorte"
-import { contarMovimento, inicioDaEspera, type FichaDaSemana } from "@/lib/resumo-semana"
-import { comparacao, textoDoResumo } from "@/lib/resumo-semana-texto"
+import { contarMovimento, inicioDaEspera, periodosAcumulados, type FichaDaSemana } from "@/lib/resumo-semana"
+import { chaveDoResumo, comparacao, legendaDoRelatorio, lerChaveDoResumo, textoDoResumo } from "@/lib/resumo-semana-texto"
 
 // Quarta, 16/12/2026, 15h em São Paulo.
 const quarta = new Date("2026-12-16T18:00:00Z")
@@ -89,6 +89,16 @@ describe("movimento e espera, pelo histórico", () => {
   })
 })
 
+describe("acumulado do mês e do ano", () => {
+  it("vai do dia 1 até o domingo da semana; o mês é o do domingo", () => {
+    expect(periodosAcumulados({ de: "2026-12-07", ate: "2026-12-13" })).toEqual({ mes: { de: "2026-12-01", ate: "2026-12-13" }, ano: { de: "2026-01-01", ate: "2026-12-13" } })
+    // Semana que vira o mês: o mês é dezembro, só de 01 a 06.
+    expect(periodosAcumulados({ de: "2026-11-30", ate: "2026-12-06" }).mes).toEqual({ de: "2026-12-01", ate: "2026-12-06" })
+    // Semana que vira o ano: o ano é o novo.
+    expect(periodosAcumulados({ de: "2026-12-28", ate: "2027-01-03" }).ano).toEqual({ de: "2027-01-01", ate: "2027-01-03" })
+  })
+})
+
 describe("texto para o WhatsApp", () => {
   it("compara com a semana anterior", () => {
     expect(comparacao(21, 19)).toBe("+2 que a semana anterior (19)")
@@ -106,6 +116,7 @@ describe("texto para o WhatsApp", () => {
       aguardandoCliente: { total: 1, mediaDias: 2, maisAntigos: [{ id: "x", codigo: "VOP-1", titulo: "X", detalhe: "há 2 dias", href: "/demandas/x", dias: 2 }] },
       gravacoes: { feitas: 1, proximas: null, lista: [] },
       listaEntregues: [{ id: "a", codigo: "VOP-9", titulo: "Vídeo A", detalhe: "Ana · Bia", href: "/demandas/a" }],
+      acumulado: { mes: { de: "2026-12-01", ate: "2026-12-13", entregues: 12, criadas: 1 }, ano: { de: "2026-01-01", ate: "2026-12-13", entregues: 480, criadas: 510 } },
       geradoEm: quarta.toISOString(),
     }
     const texto = textoDoResumo([ficha], "Semana passada")
@@ -114,9 +125,46 @@ describe("texto para o WhatsApp", () => {
     expect(texto).toContain("2 criadas, 5 andaram de coluna, 1 pedido de ajuste")
     expect(texto).toContain("📂 Abertas agora: *4* (Entrada 3, Edição 1)")
     expect(texto).toContain("(a mais antiga há 2 dias)")
+    expect(texto).toContain("📅 No mês (01/12 a 13/12): 12 entregues, 1 criada")
+    expect(texto).toContain("🗓️ No ano (01/01 a 13/12): 480 entregues, 510 criadas")
     expect(texto).toContain("🎥 Gravações externas: 1 feita")
     expect(texto).not.toContain("próximas")
     expect(texto).toContain("• VOP-9 — Vídeo A (Ana · Bia)\n• e mais 2")
     expect(textoDoResumo([], "x")).toBe("")
+  })
+})
+
+describe("relatório de sexta: chave e legenda", () => {
+  it("a chave vai e volta, e recusa o que não é dela", () => {
+    const chave = chaveDoResumo("growth", "2026-12-14", "cmn28j6zw000004js3te7x110")
+    expect(chave).toBe("resumosemana:v1:growth:2026-12-14:cmn28j6zw000004js3te7x110")
+    expect(chave.length).toBeLessThanOrEqual(128)
+    expect(lerChaveDoResumo(chave)).toEqual({ area: "growth", de: "2026-12-14", usuarioId: "cmn28j6zw000004js3te7x110" })
+    expect(lerChaveDoResumo("fimdodia:v1:x:2026-12-14")).toBeNull()
+    expect(lerChaveDoResumo("resumosemana:v1:social:2026-12-14:x")).toBeNull()
+    expect(lerChaveDoResumo("resumosemana:v1:growth:ontem:x")).toBeNull()
+  })
+
+  it("a legenda é curta e se lê sem a imagem", () => {
+    const f: FichaDaSemana = {
+      area: "audiovisual", semana: { de: "2026-12-07", ate: "2026-12-13" }, emCurso: false,
+      entregues: { total: 21, anterior: 19, videos: 0 }, movimento: { criadas: 15, andaram: 39, ajustes: 3 },
+      abertas: { total: 75, colunas: [] }, atrasadas: 9,
+      aguardandoCliente: { total: 3, mediaDias: 4, maisAntigos: [] },
+      gravacoes: { feitas: 1, proximas: null, lista: [] }, listaEntregues: [],
+      acumulado: { mes: { de: "2026-12-01", ate: "2026-12-13", entregues: 40, criadas: 30 }, ano: { de: "2026-01-01", ate: "2026-12-13", entregues: 900, criadas: 950 } },
+      geradoEm: quarta.toISOString(),
+    }
+    const legenda = legendaDoRelatorio(f, "https://nuflow.space/resumo-semana")
+    expect(legenda).toBe([
+      "📊 *Resumo da semana — Audiovisual* (07/12 a 13/12)",
+      "✅ *21* entregues — +2 que a semana anterior (19)",
+      "📅 No mês: 40 · no ano: 900",
+      "📂 75 abertas · ⏰ 9 atrasadas · 👀 3 com o cliente",
+      "🎥 1 gravação externa feita",
+      "",
+      "Detalhes: https://nuflow.space/resumo-semana",
+    ].join("\n"))
+    expect(legenda.length).toBeLessThan(1000)
   })
 })
