@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getOrgId, semOrg } from "@/lib/org"
+import { dataDaEntrega, estadoDaEntrega, resumirEntregas } from "@/lib/entrega-executor"
 import { salarioDaEmpresa } from "@/lib/editor-vinculo"
 
 export async function GET(
@@ -31,28 +32,36 @@ export async function GET(
     select: {
       id: true,
       statusVisivel: true,
+      statusInterno: true,
       createdAt: true,
       updatedAt: true,
       producaoConcluidaEm: true,
+      entregueParaAprovacaoEm: true,
       tipoVideo: true,
       classificacao: true,
     },
   })
 
   const totalDemandas = demandas.length
-  // Concluída = produção concluída (aprovação do cliente), não a postagem:
-  // a missão de quem produz termina quando o cliente aprova (10/12/2026).
-  const concluidas = demandas.filter((d) => d.producaoConcluidaEm)
+  // Concluída = entregue por quem produziu (Giovani, 16/12/2026): a parte
+  // dele acaba quando a peça vai para aprovar. A contagem separa "Entregue,
+  // aguardando aprovação" de "Aprovado". Card antigo em Concluído sem data
+  // nenhuma conta como aprovado — era o critério daqui antes do #170, e tirar
+  // esses cards derrubou o total de quem tinha histórico antigo (Alan: 52).
+  const concluidas = demandas.filter((d) => ["aprovado", "aguardando_aprovacao"].includes(estadoDaEntrega(d)))
+  const { aprovadas, aguardandoAprovacao } = resumirEntregas(demandas)
   const concluidasCount = concluidas.length
   const taxaConclusao = totalDemandas > 0 ? Math.round((concluidasCount / totalDemandas) * 100) : 0
 
-  // Average days to complete
-  let totalDias = 0
+  // Tempo médio até a entrega, só com data conhecida.
+  let totalDias = 0, comData = 0
   for (const d of concluidas) {
-    const dias = Math.floor((d.producaoConcluidaEm!.getTime() - d.createdAt.getTime()) / (1000 * 60 * 60 * 24))
-    totalDias += dias
+    const entrega = dataDaEntrega(d)
+    if (!entrega) continue
+    totalDias += Math.floor((entrega.getTime() - d.createdAt.getTime()) / (1000 * 60 * 60 * 24))
+    comData++
   }
-  const tempoMedioDias = concluidasCount > 0 ? Math.round(totalDias / concluidasCount) : 0
+  const tempoMedioDias = comData > 0 ? Math.round(totalDias / comData) : 0
 
   // Costs from demands (via CustoVideomaker linked to the editor's demands)
   const demandaIds = demandas.map((d) => d.id)
@@ -75,7 +84,7 @@ export async function GET(
     const monthStr = monthDate.toISOString().slice(0, 7)
 
     const monthDemandas = demandas.filter((d) => d.createdAt >= monthDate && d.createdAt <= monthEnd)
-    const monthConcluidas = monthDemandas.filter((d) => d.producaoConcluidaEm)
+    const monthConcluidas = monthDemandas.filter((d) => ["aprovado", "aguardando_aprovacao"].includes(estadoDaEntrega(d)))
 
     performanceMensal.push({
       month: monthStr,
@@ -99,6 +108,8 @@ export async function GET(
     editor,
     totalDemandas,
     concluidas: concluidasCount,
+    aprovadas,
+    aguardandoAprovacao,
     taxaConclusao,
     tempoMedioDias,
     custoTotal,

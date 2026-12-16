@@ -18,6 +18,7 @@ import { TagInput } from "@/components/ui/TagInput"
 import { MoneyDisplay } from "@/components/ui/MoneyDisplay"
 import { toast } from "sonner"
 import { VideomakerPerformance } from "@/components/VideomakerPerformance"
+import { STATUS_ENTREGUE_PARA_APROVACAO, trabalhoDoExecutorAberto } from "@/lib/entrega-executor"
 import { mensagemDeErro } from "@/lib/erro-cliente"
 import { fetcher } from "@/lib/fetcher"
 import { ConviteAvaliacao } from "@/components/pessoas/ConviteAvaliacao"
@@ -209,9 +210,11 @@ export default function EditorDetalhePage() {
   const areasForm = (form.areasAtuacao as string[]) ?? []
   const especialidadeForm = (form.especialidade as string[]) ?? []
 
-  const carga = editor.demandas?.filter((d: { statusVisivel: string }) =>
-    d.statusVisivel !== "finalizado" && d.statusVisivel !== "encerrado"
-  ).length ?? 0
+  // Carga = trabalho ainda com o editor: fora o aprovado (Para Postar,
+  // Concluído) e o entregue aguardando aprovação (16/12/2026).
+  type CardCarga = { statusVisivel: string; statusInterno?: string }
+  const carga = editor.demandas?.filter((d: CardCarga) => trabalhoDoExecutorAberto(d)).length ?? 0
+  const aguardandoAprovacao = editor.demandas?.filter((d: CardCarga) => (STATUS_ENTREGUE_PARA_APROVACAO as string[]).includes(d.statusInterno ?? "")).length ?? 0
   const pct = Math.min((carga / Math.max(editor.cargaLimite, 1)) * 100, 100)
   const cargaStatus = pct >= 100 ? "sobrecarga" : pct >= 75 ? "atencao" : "ok"
 
@@ -467,6 +470,11 @@ export default function EditorDetalhePage() {
                 style={{ width: `${pct}%` }}
               />
             </div>
+            {aguardandoAprovacao > 0 && (
+              <p className="text-xs text-sky-300/80 mt-1.5">
+                + {aguardandoAprovacao} entregue{aguardandoAprovacao === 1 ? "" : "s"}, aguardando aprovação
+              </p>
+            )}
             {editing && (
               <div className="mt-2">
                 <label className="text-xs text-zinc-500">Limite de demandas</label>

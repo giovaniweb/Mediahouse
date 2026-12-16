@@ -9,6 +9,7 @@ import { calcularCargaTotal, avaliarSobrecarga } from "@/lib/peso-demanda"
 import { getOrgId, semOrg } from "@/lib/org"
 import { inicioDoDia } from "@/lib/datas"
 import { PRODUCAO_EM_ABERTO, STATUS_PRAZO_PAUSADO } from "@/lib/status"
+import { STATUS_ENTREGUE_PARA_APROVACAO, trabalhoDoExecutorAberto } from "@/lib/entrega-executor"
 import { painelGrowth, painelSocial } from "@/lib/dashboard-departamento"
 import { lerDepartamento } from "@/lib/painel-departamento"
 
@@ -78,9 +79,11 @@ export async function GET(req: NextRequest) {
       where: { vinculos: { some: { organizacaoId, status: "ativo" } } },
       include: {
         demandas: {
-          // Carga do editor: aprovado pelo cliente já saiu da mão dele.
+          // Carga do editor: aprovado pelo cliente já saiu da mão dele, e o
+          // entregue aguardando aprovação também (16/12/2026) — esse vem junto
+          // só para a contagem separada.
           where: { organizacaoId, area: "audiovisual", ...PRODUCAO_EM_ABERTO },
-          select: { pesoDemanda: true },
+          select: { pesoDemanda: true, statusVisivel: true, statusInterno: true },
         },
       },
     }),
@@ -95,12 +98,14 @@ export async function GET(req: NextRequest) {
   const cargasEd = await vinculosDaEmpresa(editores.map((e) => e.id), organizacaoId)
   const cargaEditores = editores.map((editor) => {
     const limite = cargasEd.get(editor.id)?.cargaLimite ?? 5
+    const emAberto = editor.demandas.filter(trabalhoDoExecutorAberto)
     return {
       id: editor.id,
       nome: editor.nome,
-      cargaAtual: editor.demandas.length,
+      cargaAtual: emAberto.length,
       cargaLimite: limite,
-      status: avaliarSobrecarga(calcularCargaTotal(editor.demandas), limite),
+      status: avaliarSobrecarga(calcularCargaTotal(emAberto), limite),
+      aguardandoAprovacao: editor.demandas.filter((d) => (STATUS_ENTREGUE_PARA_APROVACAO as string[]).includes(d.statusInterno)).length,
     }
   })
 

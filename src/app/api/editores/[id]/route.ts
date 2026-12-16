@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         orderBy: { createdAt: "desc" },
         take: 20,
         select: {
-          id: true, codigo: true, titulo: true, statusVisivel: true,
+          id: true, codigo: true, titulo: true, statusVisivel: true, statusInterno: true,
           prioridade: true, createdAt: true,
         },
       },
