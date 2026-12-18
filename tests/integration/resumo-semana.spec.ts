@@ -106,7 +106,8 @@ describe("resumo da semana", () => {
     expect(av.entregues).toMatchObject({ total: 2, anterior: 1 })
     expect(av.listaEntregues.map((e) => e.codigo)).toEqual([`${p}-av-e2`, `${p}-av-e1`])
     expect(av.listaEntregues[1]).toMatchObject({ detalhe: "Vera Externa", href: `/demandas/${p}-av-e1` })
-    expect(av.movimento).toEqual({ criadas: 1, andaram: 1, ajustes: 1 })
+    // O ajuste volta o card da Aprovação para a Edição (#173): anda e conta como ajuste.
+    expect(av.movimento).toEqual({ criadas: 1, andaram: 2, ajustes: 1 })
     // Mês e ano até o domingo 13/12: e1, e2 e o de 02/12; e3 (14/12) fica de fora.
     expect(av.acumulado).toEqual({
       mes: { de: "2026-12-01", ate: "2026-12-13", entregues: 3, criadas: 1 },

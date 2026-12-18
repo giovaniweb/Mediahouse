@@ -64,10 +64,10 @@ describe("movimento e espera, pelo histórico", () => {
       h("a", "editando", "edicao_finalizada"),    // Edição → Aprovação (mesmo card)
       h("b", "fila_edicao", "editando"),          // dentro de Edição
       h("c", null, "pedido_criado"),              // nasceu
-      h("d", "revisao_pendente", "ajuste_solicitado"), // Aprovação → Aprovação, mas é ajuste
+      h("d", "revisao_pendente", "ajuste_solicitado"), // ajuste volta o card para a Edição: anda e é ajuste
       h("e", "editando", "edicao_campos"),        // evento, não etapa
     ]
-    expect(contarMovimento("audiovisual", lista)).toEqual({ andaram: 1, ajustes: 1 })
+    expect(contarMovimento("audiovisual", lista)).toEqual({ andaram: 2, ajustes: 1 })
   })
 
   it("o Growth anda pelas colunas dele", () => {
