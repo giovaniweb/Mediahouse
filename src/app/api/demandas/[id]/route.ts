@@ -20,6 +20,7 @@ import { lerResponsaveisDoBody, validarResponsaveis, setResponsaveis } from "@/l
 import { emSegundoPlano } from "@/lib/notificar"
 import { validarPrazo, mesmoDia, formatarDataCurta } from "@/lib/datas"
 import { erroDeCampo } from "@/lib/erros-api"
+import { marcaDoPedido } from "@/lib/criar-demanda"
 import { registrarEdicao, registrarTrocaResponsavel, registrarTrocaExecutor } from "@/lib/historico"
 import type { Session } from "next-auth"
 import { contratoEfetivo, quadroDoCard } from "@/lib/quadro-do-card"
@@ -105,6 +106,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
       produtos: {
         include: { produto: { select: { id: true, nome: true } } },
       },
+      marca: { select: { id: true, nome: true, pastaDrive: true } },
       aprovacoesVideo: {
         where: { status: "pendente" },
         orderBy: { createdAt: "desc" },
@@ -525,6 +527,18 @@ export async function PUT(req: NextRequest, { params }: Params) {
     if (!linha) return NextResponse.json({ error: "Linha/projeto inválida para esta organização" }, { status: 404 })
   }
 
+  // Equipamento | Institucional. Vêm juntos da ficha: institucional exige a
+  // marca desta empresa; voltar a equipamento limpa a marca.
+  let focoMarca: { foco: "equipamento" | "institucional"; marcaId: string | null } | undefined
+  if (body.foco !== undefined) {
+    if (body.foco !== "equipamento" && body.foco !== "institucional") {
+      return erroDeCampo("foco", "Escolha equipamento ou institucional.")
+    }
+    const marca = await marcaDoPedido(body.foco, typeof body.marcaId === "string" ? body.marcaId : undefined, guard.organizacaoId)
+    if (marca instanceof NextResponse) return marca
+    focoMarca = { foco: body.foco, marcaId: marca }
+  }
+
   // Gravação externa: quem edita e o tipo. Nulo limpa; fora da lista é erro, não silêncio.
   if (body.edicaoPor !== undefined && body.edicaoPor !== null && !ehEdicaoDaGravacao(body.edicaoPor)) {
     return NextResponse.json({ error: "Quem edita: videomaker, equipe ou sem edição." }, { status: 400 })
@@ -569,6 +583,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
     formato: body.formato,
     linkFolderBrutos: body.linkFolderBrutos,
     linkFolderFinal: body.linkFolderFinal,
+    ...(focoMarca ?? {}),
   }
 
   // Cobertura com novo videomaker → mudar status para aguardando confirmação

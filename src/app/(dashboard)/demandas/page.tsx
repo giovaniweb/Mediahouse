@@ -8,7 +8,7 @@ import { FiltrosQuadro, lerPeriodo } from "@/components/kanban/FiltrosQuadro"
 import { opcoesDePessoa, parametroDaPessoa } from "@/components/kanban/filtroPessoa"
 import { KanbanBoard } from "@/components/kanban/KanbanBoard"
 import { Header } from "@/components/layout/Header"
-import { NovaDemandaModal } from "@/components/demandas/NovaDemandaModal"
+import { NovaDemandaPorDepartamento } from "@/components/demandas/NovaDemandaPorDepartamento"
 import { BarraVisao } from "@/components/demandas/BarraVisao"
 import actionStyles from "@/components/demandas/DemandAction.module.css"
 import { DemandaModal } from "@/components/demandas/DemandaModal"
@@ -338,12 +338,13 @@ function DemandasKanban() {
       {/* Kanban com altura ancorada na viewport: a barra de rolagem fica no rodapé. */}
       <DemandaModal demandaId={selectedDetail} onClose={() => setSelectedDetail(null)} />
       <div data-kanban-container className="flex-1 min-h-[560px] px-4 pb-4 pt-2 overflow-hidden">
-        <KanbanBoard demandas={demandas} onMove={handleMove} onDelete={podeExcluir ? handleDelete : undefined} onDuplicate={handleDuplicate} onMarkPosted={handleMarkPosted} papel={session?.user?.papel} />
+        <KanbanBoard demandas={demandas} onMove={handleMove} onDelete={podeExcluir ? handleDelete : undefined} onDuplicate={handleDuplicate} onMarkPosted={handleMarkPosted} papel={session?.user?.papel} onNovo={() => setShowNovaDemandaModal(true)} />
       </div>
 
-      {/* Modal Nova Demanda */}
-      <NovaDemandaModal
+      {/* Modal Nova Demanda — abre no Audiovisual; "Vai para" troca para o Growth. */}
+      <NovaDemandaPorDepartamento
         open={showNovaDemandaModal}
+        inicial="audiovisual"
         onClose={fecharNovaDemanda}
         prefill={{ videomakerId: prefillVideomaker, editorId: prefillEditor }}
       />

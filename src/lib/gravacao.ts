@@ -113,6 +113,9 @@ export type NovoJob = CamposGravacao & {
   referencia?: string
   linkBrutos: string
   produtoIds: string[]
+  /** Equipamento | Institucional (lib/foco-demanda.ts). Institucional leva a marca. */
+  foco?: "equipamento" | "institucional"
+  marcaId?: string
 }
 
 /**
@@ -145,7 +148,10 @@ export function corpoDoNovoJob(j: NovoJob, hoje: string = hojeEmSaoPaulo()) {
     ...(j.videomaker ? { videomakerId: j.videomaker } : {}),
     ...(j.referencia ? { referencia: j.referencia } : {}),
     ...(j.linkBrutos.trim() ? { linkBrutos: j.linkBrutos.trim() } : {}),
-    produtoIds: j.produtoIds,
+    // Institucional vai com a marca e sem equipamento; sem foco, como sempre foi.
+    ...(j.foco === "institucional"
+      ? { foco: j.foco, marcaId: j.marcaId, produtoIds: [] as string[] }
+      : { ...(j.foco ? { foco: j.foco } : {}), produtoIds: j.produtoIds }),
     aprovarAoCriar: true,
   }
 }

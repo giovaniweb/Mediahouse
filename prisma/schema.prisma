@@ -83,6 +83,14 @@ enum AreaDemanda {
   design
 }
 
+// Do que é o vídeo (16/12/2026): de um equipamento ou institucional, de uma
+// marca (o congresso em Paris, a borboleta da Body Health). Nulo nas demandas
+// antigas, que eram todas de equipamento.
+enum FocoDemanda {
+  equipamento
+  institucional
+}
+
 // Departamento deixou de ser enum: a tela de Parâmetros deixava cadastrar
 // "CRM"/"Sistema" e a demanda era recusada na gravação, porque o valor não
 // existia aqui. A fonte da verdade agora é ConfigParametro (grupo
@@ -255,46 +263,46 @@ model Session {
 // roda na CI e reprova — leia por src/lib/videomaker-vinculo.ts e escreva por
 // src/lib/videomaker-dados.ts.
 model Videomaker {
-  id           String           @id @default(cuid())
-  nome         String
-  cidade       String?
-  estado       String?
+  id               String           @id @default(cuid())
+  nome             String
+  cidade           String?
+  estado           String?
   /// Outras cidades ou regiões que ele atende, além da `cidade` (a base).
   /// Ex.: base São Paulo, atende Campinas e Ribeirão Preto. A busca e o filtro
   /// por cidade olham as duas (src/lib/cidades-videomaker.ts). Perfil da rede:
   /// é público como a cidade.
-  cidadesAtendidas String[] @default([])
-  telefone     String?
-  email        String?
-  redesSociais String[]
-  status       StatusVideomaker @default(ativo)
-  avaliacao    Float?           @default(5.0)
-  areasAtuacao String[]
-  habilidades  String[] // tags: "Edição", "3D", "Drone" etc.
-  equipamentos String[] // câmeras, lentes, drones, iluminação etc.
-  portfolio    String?
-  podeEditar   Boolean          @default(false)
-  tipoContrato String           @default("externo") // "externo" (freelance) | "interno" (fulltime)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  cidadesAtendidas String[]         @default([])
+  telefone         String?
+  email            String?
+  redesSociais     String[]
+  status           StatusVideomaker @default(ativo)
+  avaliacao        Float?           @default(5.0)
+  areasAtuacao     String[]
+  habilidades      String[] // tags: "Edição", "3D", "Drone" etc.
+  equipamentos     String[] // câmeras, lentes, drones, iluminação etc.
+  portfolio        String?
+  podeEditar       Boolean          @default(false)
+  tipoContrato     String           @default("externo") // "externo" (freelance) | "interno" (fulltime)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   usuarioId String?  @unique // link para Usuario (portal login)
   usuario   Usuario? @relation(fields: [usuarioId], references: [id])
 
-  demandas        Demanda[]
-  eventos         Evento[]
-  custos          CustoVideomaker[]
-  avaliacoes      AvaliacaoVideomaker[]
-  convites        ConviteVideomaker[]
-  notasFiscais    NotaFiscalUpload[]
-  coberturaEquipe EventoCoberturaEquipe[]
-  vinculos        VideomakerOrganizacao[]
-  dadosFiscais    VideomakerDadosFiscais[]
+  demandas         Demanda[]
+  eventos          Evento[]
+  custos           CustoVideomaker[]
+  avaliacoes       AvaliacaoVideomaker[]
+  convites         ConviteVideomaker[]
+  notasFiscais     NotaFiscalUpload[]
+  coberturaEquipe  EventoCoberturaEquipe[]
+  vinculos         VideomakerOrganizacao[]
+  dadosFiscais     VideomakerDadosFiscais[]
   /// Espelhos automáticos que nasceram por ele estar escalado (ver DemandaCompartilhamento.porVideomakerId).
-  espelhosPorEle  DemandaCompartilhamento[] @relation("EspelhoDoVideomaker")
+  espelhosPorEle   DemandaCompartilhamento[] @relation("EspelhoDoVideomaker")
   /// Cards de outra empresa que a empresa dele mandou ele fazer (ExecutorEspelho).
   execucoesEspelho ExecutorEspelho[]
-  convitesRede    ConviteRede[]
+  convitesRede     ConviteRede[]
 
   // Rede (Termos do Profissional, seção 11): fora da rede, o perfil some da
   // busca de empresas novas; quem já tem o profissional na lista continua vendo.
@@ -587,6 +595,10 @@ model Demanda {
   // Proporção da entrega: "9:16" | "16:9" | "1:1". Nulo nas demandas antigas,
   // criadas antes de o formulário perguntar.
   formato       String?
+  // Equipamento | Institucional (FocoDemanda). Institucional leva a marca:
+  // um Fabricante da empresa, a mesma lista do cadastro de Produtos.
+  foco          FocoDemanda?
+  marcaId       String?
 
   // Dados extras por departamento
   campanha          String?
@@ -610,8 +622,8 @@ model Demanda {
   // Link público de acompanhamento (somente leitura), gerado sob demanda pelo
   // botão "Compartilhar". Opt-in de propósito: sem @default, nenhuma demanda
   // nasce compartilhável. Revogar = publicTokenAtivo = false.
-  publicToken         String?   @unique
-  publicTokenAtivo    Boolean   @default(false)
+  publicToken         String?           @unique
+  publicTokenAtivo    Boolean           @default(false)
   publicTokenExpiraEm DateTime?
   localGravacao       String?
   // Gravação externa: quem edita (EdicaoDaGravacao). Nulo = não combinado.
@@ -715,6 +727,7 @@ model Demanda {
   designer          Designer?            @relation(fields: [designerId], references: [id])
   responsavel       Usuario?             @relation("Responsavel", fields: [responsavelId], references: [id])
   linhaProjetoRef   LinhaProjeto?        @relation(fields: [linhaProjetoId], references: [id])
+  marca             Marca?               @relation(fields: [marcaId], references: [id], onDelete: SetNull)
   arquivos          Arquivo[]
   historicos        HistoricoStatus[]
   comentarios       Comentario[]
@@ -763,6 +776,7 @@ model Demanda {
   @@index([organizacaoId, area, producaoConcluidaEm])
   @@index([organizacaoId, area, entregueParaAprovacaoEm])
   @@index([mcpTokenId])
+  @@index([marcaId])
   @@map("demandas")
 }
 
@@ -864,41 +878,41 @@ model ChecklistItem {
 }
 
 model Arquivo {
-  copiasDrive CopiaDrive[]
-  id              String      @id @default(cuid())
-  demandaId       String
-  tipoArquivo     TipoArquivo
-  nomeArquivo     String
-  url             String
-  tamanho         Int?
-  origem          String?
-  sequencia       Int? // ordem na demanda: 1, 2, 3... → Drive: 001, 002, 003
-  thumbnailUrl    String? // JPEG thumbnail no Supabase (gerado no cliente)
-  transcodeStatus String? // null | "processing" | "done" | "skipped" | "failed" (HEVC→MP4)
+  copiasDrive            CopiaDrive[]
+  id                     String       @id @default(cuid())
+  demandaId              String
+  tipoArquivo            TipoArquivo
+  nomeArquivo            String
+  url                    String
+  tamanho                Int?
+  origem                 String?
+  sequencia              Int? // ordem na demanda: 1, 2, 3... → Drive: 001, 002, 003
+  thumbnailUrl           String? // JPEG thumbnail no Supabase (gerado no cliente)
+  transcodeStatus        String? // null | "processing" | "done" | "skipped" | "failed" (HEVC→MP4)
   // Identidade da FONTE original; não muda quando url recebe uma prévia.
   // Organização e uso continuam em demanda.organizacaoId e tipoArquivo.
-  fonteProvedor   String?
-  fonteBucket     String?
-  fonteObjectKey  String?
-  fonteReferencia String? // Drive fileId ou referência externa; nunca token Supabase
-  fonteVersao     Int?    // versão interna; null no legado não inventariado
-  fonteMimeDeclarado String? // informado no upload, não equivale a codec verificado
-  fonteSha256     String? // calculado somente quando o servidor recebeu os bytes
+  fonteProvedor          String?
+  fonteBucket            String?
+  fonteObjectKey         String?
+  fonteReferencia        String? // Drive fileId ou referência externa; nunca token Supabase
+  fonteVersao            Int? // versão interna; null no legado não inventariado
+  fonteMimeDeclarado     String? // informado no upload, não equivale a codec verificado
+  fonteSha256            String? // calculado somente quando o servidor recebeu os bytes
   // Recibo da prévia v2; identifica a tentativa que concluiu sem alterar a fonte.
-  previewObjectKey String?
-  previewSha256 String?
-  previewTamanho Int?
-  previewFonteVersao Int?
-  previewJobId String?
-  originalUrl     String? // backup da URL original (HEVC) antes de trocar para MP4
+  previewObjectKey       String?
+  previewSha256          String?
+  previewTamanho         Int?
+  previewFonteVersao     Int?
+  previewJobId           String?
+  originalUrl            String? // backup da URL original (HEVC) antes de trocar para MP4
   // Divulgação opt-in. Snapshot preserva a versão que a gestão autorizou.
-  publicadoEm           DateTime?
-  publicadoPor          String?
-  revogadoEm            DateTime?
-  revogadoPor           String?
-  publicacaoUrl         String?
+  publicadoEm            DateTime?
+  publicadoPor           String?
+  revogadoEm             DateTime?
+  revogadoPor            String?
+  publicacaoUrl          String?
   publicacaoThumbnailUrl String?
-  createdAt       DateTime    @default(now())
+  createdAt              DateTime     @default(now())
 
   demanda Demanda @relation(fields: [demandaId], references: [id], onDelete: Cascade)
 
@@ -936,8 +950,7 @@ model Comentario {
 }
 
 model AlertaIA {
-  chaveRegra String?
-  @@unique([organizacaoId, chaveRegra])
+  chaveRegra    String?
   organizacaoId String
   id            String           @id @default(cuid())
   demandaId     String?
@@ -956,6 +969,7 @@ model AlertaIA {
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
+  @@unique([organizacaoId, chaveRegra])
   @@index([organizacaoId])
   @@index([organizacaoId, status])
   @@map("alertas_ia")
@@ -980,24 +994,24 @@ model AprovacaoVideo {
 }
 
 model ConfigWhatsapp {
-  id                String    @id @default(cuid())
-  organizacaoId     String    @unique // 1 WhatsApp por empresa
-  instanceUrl       String // (Bloco 8: virá do env da Evolution gerenciada)
-  apiKey            String // (Bloco 8: virá do env da Evolution gerenciada)
-  instanceId        String    @unique
-  instanceName      String? // ex: nuflow_contourline
+  id                 String    @id @default(cuid())
+  organizacaoId      String    @unique // 1 WhatsApp por empresa
+  instanceUrl        String // (Bloco 8: virá do env da Evolution gerenciada)
+  apiKey             String // (Bloco 8: virá do env da Evolution gerenciada)
+  instanceId         String    @unique
+  instanceName       String? // ex: nuflow_contourline
   // Segredo que a Evolution devolve no webhook (header x-webhook-secret ou ?s=).
   // Cifrado em repouso. Quando presente, o webhook passa a EXIGIR — é o que
   // impede terceiro de injetar mensagem falsa e acionar as ferramentas da IA.
-  webhookSecret     String?
-  telefoneConectado String?
-  pushName          String?
-  connectedAt       DateTime?
+  webhookSecret      String?
+  telefoneConectado  String?
+  pushName           String?
+  connectedAt        DateTime?
   connectionEventoEm DateTime?
-  lastStatus        String?
-  ativo             Boolean   @default(false)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  lastStatus         String?
+  ativo              Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
@@ -1005,7 +1019,7 @@ model ConfigWhatsapp {
 }
 
 model MensagemWhatsapp {
-  inboxId String? @unique
+  inboxId       String?         @unique
   organizacaoId String
   id            String          @id @default(cuid())
   demandaId     String?
@@ -1112,8 +1126,7 @@ enum StatusEvento {
 }
 
 model Evento {
-  notificarEm DateTime? // Derivado pelo banco de inicio - lembreteMinutos
-  @@index([organizacaoId, notificarEm])
+  notificarEm   DateTime? // Derivado pelo banco de inicio - lembreteMinutos
   organizacaoId String
   id            String         @id @default(cuid())
   titulo        String
@@ -1147,6 +1160,7 @@ model Evento {
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
+  @@index([organizacaoId, notificarEm])
   @@index([organizacaoId])
   @@index([organizacaoId, inicio])
   @@map("eventos")
@@ -1174,42 +1188,42 @@ enum StatusPagamento {
 }
 
 model CustoVideomaker {
-  valorConfirmadoEm DateTime?
-  fatoOrigem String?
-  @@unique([organizacaoId, fatoOrigem])
-  organizacaoId     String
-  id                String          @id @default(cuid())
-  videomakerId      String
-  demandaId         String?
-  tipo              TipoCusto       @default(diaria)
-  valor             Float
-  descricao         String?
-  dataReferencia    DateTime
-  pago              Boolean         @default(false)
-  dataPagamento     DateTime?
-  comprovante       String?
-  notaFiscalUrl     String? // URL da NF enviada pelo videomaker
-  statusPagamento   StatusPagamento @default(pendente_nf)
-  emailFinanceiroAt DateTime? // quando o e-mail foi enviado ao financeiro
-  dataVencimento    DateTime? // TDAH: prazo para cobrança automática
-  ultimaCobrancaEm  DateTime? // TDAH: última vez que enviou cobrança WA
-  qtdCobranças     Int             @default(0) // TDAH: quantas cobranças já foram enviadas
+  valorConfirmadoEm        DateTime?
+  fatoOrigem               String?
+  organizacaoId            String
+  id                       String          @id @default(cuid())
+  videomakerId             String
+  demandaId                String?
+  tipo                     TipoCusto       @default(diaria)
+  valor                    Float
+  descricao                String?
+  dataReferencia           DateTime
+  pago                     Boolean         @default(false)
+  dataPagamento            DateTime?
+  comprovante              String?
+  notaFiscalUrl            String? // URL da NF enviada pelo videomaker
+  statusPagamento          StatusPagamento @default(pendente_nf)
+  emailFinanceiroAt        DateTime? // quando o e-mail foi enviado ao financeiro
+  dataVencimento           DateTime? // TDAH: prazo para cobrança automática
+  ultimaCobrancaEm         DateTime? // TDAH: última vez que enviou cobrança WA
+  qtdCobranças            Int             @default(0) // TDAH: quantas cobranças já foram enviadas
   // Página "Notas fiscais" (12/11/2026): quem marcou e quando. A nota foi
   // cadastrada no sistema de pagamento (compras) e foi paga. `dataPagamento`
   // continua sendo o "quando" do pago.
   cadastradoPagamentoEm    DateTime?
   cadastradoPagamentoPorId String?
   pagoPorId                String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
 
-  videomaker Videomaker @relation(fields: [videomakerId], references: [id])
-  demanda    Demanda?   @relation(fields: [demandaId], references: [id])
-  cadastradoPagamentoPor Usuario? @relation("CustoCadastradoPor", fields: [cadastradoPagamentoPorId], references: [id], onDelete: SetNull)
-  pagoPor                Usuario? @relation("CustoPagoPor", fields: [pagoPorId], references: [id], onDelete: SetNull)
+  videomaker             Videomaker @relation(fields: [videomakerId], references: [id])
+  demanda                Demanda?   @relation(fields: [demandaId], references: [id])
+  cadastradoPagamentoPor Usuario?   @relation("CustoCadastradoPor", fields: [cadastradoPagamentoPorId], references: [id], onDelete: SetNull)
+  pagoPor                Usuario?   @relation("CustoPagoPor", fields: [pagoPorId], references: [id], onDelete: SetNull)
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
+  @@unique([organizacaoId, fatoOrigem])
   @@index([organizacaoId])
   @@index([organizacaoId, pago])
   @@map("custos_videomaker")
@@ -1231,8 +1245,7 @@ enum TipoRelatorio {
 }
 
 model RelatorioIA {
-  chaveRegra String?
-  @@unique([organizacaoId, chaveRegra])
+  chaveRegra    String?
   organizacaoId String
   id            String        @id @default(cuid())
   tipo          TipoRelatorio
@@ -1244,6 +1257,7 @@ model RelatorioIA {
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
+  @@unique([organizacaoId, chaveRegra])
   @@index([organizacaoId])
   @@map("relatorios_ia")
 }
@@ -1253,18 +1267,18 @@ model RelatorioIA {
 // ─────────────────────────────────────────────
 
 model ConfigEmail {
-  organizacaoId    String
-  id               String   @id @default(cuid())
-  apiKey           String   @default("") // Resend API Key
-  senderEmail      String   @default("onboarding@resend.dev")
-  senderNome       String   @default("VideoOps")
-  emailsFinanceiro String[] // destinatários financeiro
+  organizacaoId      String
+  id                 String   @id @default(cuid())
+  apiKey             String   @default("") // Resend API Key
+  senderEmail        String   @default("onboarding@resend.dev")
+  senderNome         String   @default("VideoOps")
+  emailsFinanceiro   String[] // destinatários financeiro
   // Quem recebe por e-mail cada nota fiscal de videomaker, com os dados de
   // pagamento e a descrição do trabalho (na Contourline, a Débora). Vazio = ninguém.
   emailsNotasFiscais String[] @default([])
-  ativo            Boolean  @default(false)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  ativo              Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
@@ -1338,14 +1352,14 @@ model EmailEntrada {
 // ─────────────────────────────────────────────
 
 model AvaliacaoVideomaker {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   videomakerId String
   nota         Int // 1-5
   comentario   String?
   avaliadorId  String? // null se via QR (avaliação pública)
   demandaId    String?
-  origem       String   @default("interno") // "interno" | "qr_publico"
-  createdAt    DateTime @default(now())
+  origem       String    @default("interno") // "interno" | "qr_publico"
+  createdAt    DateTime  @default(now())
   // Removida por decisão da contestação: sai da média e da lista da empresa,
   // e fica guardada com acesso restrito (Política de Avaliações, seção 8).
   removidaEm   DateTime?
@@ -1367,7 +1381,7 @@ model AvaliacaoVideomaker {
 // ─────────────────────────────────────────────
 
 model AvaliacaoEditor {
-  id                   String   @id @default(cuid())
+  id                   String    @id @default(cuid())
   editorId             String
   nota                 Int // 1-5
   comentario           String?
@@ -1376,8 +1390,8 @@ model AvaliacaoEditor {
   contratariaNovamente Boolean? // contrataria novamente?
   avaliadorId          String? // null se via QR público
   demandaId            String?
-  origem               String   @default("interno") // "interno" | "qr_publico"
-  createdAt            DateTime @default(now())
+  origem               String    @default("interno") // "interno" | "qr_publico"
+  createdAt            DateTime  @default(now())
   removidaEm           DateTime?
 
   editor       Editor                 @relation(fields: [editorId], references: [id], onDelete: Cascade)
@@ -1537,6 +1551,31 @@ model PasswordResetToken {
 //
 // O `nome` era único GLOBALMENTE, o que impediria duas empresas de terem um
 // fabricante homônimo. Agora é único por empresa.
+/// Marca da empresa, como no Partnerzone da Contourline (referência do
+/// Giovani, 16/12/2026). O vídeo institucional escolhe a marca; o equipamento
+/// pertence a uma marca (Produto.marcaId). `pastaDrive` é o nome da pasta de
+/// vídeos no Drive quando difere do nome (Contourline → "Contourline Med");
+/// nulo = a pasta tem o mesmo nome. Não é o Fabricante do produto — lá as
+/// grafias e o recorte são outros.
+model Marca {
+  id            String    @id @default(cuid())
+  organizacaoId String
+  nome          String
+  /// Nome da pasta de vídeos no Drive, quando difere de `nome`.
+  pastaDrive    String?
+  ativo         Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  demandas      Demanda[]
+  produtos      Produto[]
+
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, nome])
+  @@index([organizacaoId])
+  @@map("marcas")
+}
+
 model Fabricante {
   id            String    @id @default(cuid())
   organizacaoId String
@@ -1560,6 +1599,8 @@ model Produto {
   descricao      String?
   categoria      String? // legacy — use fabricanteId
   fabricanteId   String?
+  /// A marca do equipamento (Partnerzone). Dela sai a marca do vídeo.
+  marcaId        String?
   peso           Float     @default(1.0) // 1-10 priority weight
   ativo          Boolean   @default(true)
   alertaDias     Int       @default(30) // alert if no content in X days
@@ -1569,12 +1610,14 @@ model Produto {
   updatedAt      DateTime  @updatedAt
 
   fabricante Fabricante?       @relation(fields: [fabricanteId], references: [id])
+  marca      Marca?            @relation(fields: [marcaId], references: [id], onDelete: SetNull)
   demandas   DemandaProduto[]
   ideias     IdeiaVideo[]
   coberturas EventoCobertura[]
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
 
+  @@index([marcaId])
   @@index([organizacaoId])
   @@map("produtos")
 }
@@ -1774,9 +1817,9 @@ model ConviteVideomaker {
   createdAt    DateTime  @default(now())
 
   // Condição oferecida, congelada na emissão; legado permanece desconhecido.
-  versao       Int       @default(1)
-  tarifaDiaria Decimal?  @db.Decimal(14, 2)
-  condicoes    String?   @db.Text
+  versao       Int      @default(1)
+  tarifaDiaria Decimal? @db.Decimal(14, 2)
+  condicoes    String?  @db.Text
 
   demanda    Demanda    @relation(fields: [demandaId], references: [id], onDelete: Cascade)
   videomaker Videomaker @relation(fields: [videomakerId], references: [id])
@@ -2281,26 +2324,26 @@ model EventoGestaoDocumento {
 }
 
 model Fornecedor {
-  organizacaoId  String
-  id             String              @id @default(cuid())
-  nome           String
-  contato        String?
-  cnpj           String?
-  telefone       String?
-  email          String?
-  cidade         String?
-  estado         String?
-  categoria      CategoriaFornecedor @default(outros)
-  dadosBancarios String?
-  pixKey         String?
-  observacoes    String?             @db.Text
-  avaliacao      Float?              @default(5.0)
-  status         StatusUsuario       @default(ativo)
-  portalToken    String              @unique @default(cuid())
+  organizacaoId       String
+  id                  String              @id @default(cuid())
+  nome                String
+  contato             String?
+  cnpj                String?
+  telefone            String?
+  email               String?
+  cidade              String?
+  estado              String?
+  categoria           CategoriaFornecedor @default(outros)
+  dadosBancarios      String?
+  pixKey              String?
+  observacoes         String?             @db.Text
+  avaliacao           Float?              @default(5.0)
+  status              StatusUsuario       @default(ativo)
+  portalToken         String              @unique @default(cuid())
   /// Validade do link do portal. Os links de antes de 07/10/2026 ganharam 90 dias a partir daí.
-  portalTokenExpiraEm DateTime       @default(dbgenerated("(now() + '90 days'::interval)"))
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  portalTokenExpiraEm DateTime            @default(dbgenerated("(now() + '90 days'::interval)"))
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   produtos ProdutoServicoEvento[]
   custos   CustoEvento[]
@@ -2407,65 +2450,66 @@ model ProducaoManual {
 
 // ─── SaaS multiempresa ────────────────────────────────────────────────────────
 model Organizacao {
-  preferenciasAviso PreferenciaAviso[]
-  tiposDemandaGrowth TipoDemandaGrowth[]
-  resumoDestinatarios ResumoSemanalDestinatario[]
-  lancamentosSetor LancamentoSetor[]
-  materiaisVideomaker MaterialVideomaker[]
-  cutflowSessoes CutflowSessao[]
-  cutflowPuxadas CutflowPuxada[]
-  lotesAcervo LoteAcervo[]
-  copiasDrive CopiaDrive[]
-  politicaIA PoliticaIA?
-  consumosIA ConsumoIA[]
-  ambienteTeste Boolean @default(false)
-  eventosAuditoria EventoAuditoria[]
-  tokensMcp TokenMcp[]
-  jobsAutomacao JobAutomacao[]
-  inboxWhatsapp InboxWhatsapp[]
-  saidasWhatsapp SaidaWhatsapp[]
-  tentativasWhatsapp TentativaWhatsapp[]
-  recibosWhatsapp ReciboWhatsapp[]
-  eventosJob EventoJob[]
-  id             String   @id @default(cuid())
-  nome           String
-  slug           String   @unique // ex: "contourline" (preparado p/ subdomínio futuro)
-  logoUrl        String?
-  ativo          Boolean  @default(true)
+  preferenciasAviso            PreferenciaAviso[]
+  tiposDemandaGrowth           TipoDemandaGrowth[]
+  resumoDestinatarios          ResumoSemanalDestinatario[]
+  lancamentosSetor             LancamentoSetor[]
+  materiaisVideomaker          MaterialVideomaker[]
+  cutflowSessoes               CutflowSessao[]
+  cutflowPuxadas               CutflowPuxada[]
+  lotesAcervo                  LoteAcervo[]
+  copiasDrive                  CopiaDrive[]
+  politicaIA                   PoliticaIA?
+  consumosIA                   ConsumoIA[]
+  ambienteTeste                Boolean              @default(false)
+  eventosAuditoria             EventoAuditoria[]
+  tokensMcp                    TokenMcp[]
+  jobsAutomacao                JobAutomacao[]
+  inboxWhatsapp                InboxWhatsapp[]
+  saidasWhatsapp               SaidaWhatsapp[]
+  tentativasWhatsapp           TentativaWhatsapp[]
+  recibosWhatsapp              ReciboWhatsapp[]
+  eventosJob                   EventoJob[]
+  id                           String               @id @default(cuid())
+  nome                         String
+  slug                         String               @unique // ex: "contourline" (preparado p/ subdomínio futuro)
+  logoUrl                      String?
+  ativo                        Boolean              @default(true)
   // Token opt-in para leitura externa do Relatório Executivo (página pública + MCP).
   // Sem token, os endpoints públicos não resolvem organização e respondem 401/404.
-  relatorioToken String?  @unique
+  relatorioToken               String?              @unique
   /// Validade do relatorioToken. Sem data = sem token. Ver src/lib/relatorio-executivo.ts.
-  relatorioTokenExpiraEm DateTime?
+  relatorioTokenExpiraEm       DateTime?
   // Prefixo do código das demandas (ex.: "GH" → GH-26-0001). Nulo = derivado do slug.
-  prefixoCodigo  String?
+  prefixoCodigo                String?
   // Primeiros passos do painel do admin: dispensados de vez, e o único item que
   // não se deduz dos dados (copiar o link da página da empresa).
   primeirosPassosDispensadosEm DateTime?
   linkPaginaCopiadoEm          DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
 
-  oauthDriveEstados  OAuthDriveEstado[]
-  membros            UsuarioOrganizacao[]
-  configEmailEntrada ConfigEmailEntrada?
-  emailsEntrada      EmailEntrada[]
-  linhasProjeto      LinhaProjeto[]
-  socialLinhas       SocialLinha[]
-  videomakerVinculos VideomakerOrganizacao[] @relation("VideomakerVinculo")
+  oauthDriveEstados     OAuthDriveEstado[]
+  membros               UsuarioOrganizacao[]
+  configEmailEntrada    ConfigEmailEntrada?
+  emailsEntrada         EmailEntrada[]
+  linhasProjeto         LinhaProjeto[]
+  socialLinhas          SocialLinha[]
+  videomakerVinculos    VideomakerOrganizacao[]  @relation("VideomakerVinculo")
   /// Vínculos de outras empresas em que ESTA é a "Empresa dele" do videomaker.
-  videomakersQueExecuta VideomakerOrganizacao[] @relation("VideomakerEmpresaExecutora")
+  videomakersQueExecuta VideomakerOrganizacao[]  @relation("VideomakerEmpresaExecutora")
   /// Quem desta empresa faz cada card recebido por espelho. Dado desta empresa.
-  executoresEspelho ExecutorEspelho[]
-  convitesRede       ConviteRede[]
-  editorVinculos     EditorOrganizacao[]
-  editorFiscais      EditorDadosFiscais[]
-  designerVinculos   DesignerOrganizacao[]
-  designerFiscais    DesignerDadosFiscais[]
-  permissoes         PermissaoUsuario[]
-  videomakerFiscais  VideomakerDadosFiscais[]
-  modulos            ModuloOrganizacao[]
-  fabricantes        Fabricante[]
+  executoresEspelho     ExecutorEspelho[]
+  convitesRede          ConviteRede[]
+  editorVinculos        EditorOrganizacao[]
+  editorFiscais         EditorDadosFiscais[]
+  designerVinculos      DesignerOrganizacao[]
+  designerFiscais       DesignerDadosFiscais[]
+  permissoes            PermissaoUsuario[]
+  videomakerFiscais     VideomakerDadosFiscais[]
+  modulos               ModuloOrganizacao[]
+  fabricantes           Fabricante[]
+  marcas                Marca[]
 
   demandas             Demanda[]
   alertas              AlertaIA[]
@@ -2640,8 +2684,8 @@ model DemandaCompartilhamento {
 
   demanda       Demanda     @relation(fields: [demandaId], references: [id], onDelete: Cascade)
   porVideomaker Videomaker? @relation("EspelhoDoVideomaker", fields: [porVideomakerId], references: [id], onDelete: SetNull)
-  origem  Organizacao @relation("CompartilhamentoOrigem", fields: [organizacaoOrigemId], references: [id], onDelete: Cascade)
-  destino Organizacao @relation("CompartilhamentoDestino", fields: [organizacaoDestinoId], references: [id], onDelete: Cascade)
+  origem        Organizacao @relation("CompartilhamentoOrigem", fields: [organizacaoOrigemId], references: [id], onDelete: Cascade)
+  destino       Organizacao @relation("CompartilhamentoDestino", fields: [organizacaoDestinoId], references: [id], onDelete: Cascade)
 
   @@unique([demandaId, organizacaoDestinoId])
   @@index([organizacaoDestinoId, revogadoEm])
@@ -2718,7 +2762,7 @@ model LinhaProjeto {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  organizacao Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
   demandas    Demanda[]
   ideias      IdeiaVideo[]
   socials     SocialLinha[]
@@ -2827,22 +2871,23 @@ model OAuthDriveEstado {
 
 // Envelope append-only para o runtime; payload reduzido expira após 90 dias.
 model EventoAuditoria {
-  id            String   @id @default(cuid())
-  organizacaoId String
-  atorTipo      String   @db.VarChar(16)
-  atorId        String   @db.VarChar(128)
-  acao          String   @db.VarChar(80)
-  recurso       String   @db.VarChar(40)
-  recursoId     String   @db.VarChar(128)
-  resultado     String   @db.VarChar(16)
-  correlationId String   @db.VarChar(64)
-  chave         String   @db.VarChar(64)
-  antes         Json?
-  depois        Json?
-  createdAt     DateTime @default(now())
+  id              String   @id @default(cuid())
+  organizacaoId   String
+  atorTipo        String   @db.VarChar(16)
+  atorId          String   @db.VarChar(128)
+  acao            String   @db.VarChar(80)
+  recurso         String   @db.VarChar(40)
+  recursoId       String   @db.VarChar(128)
+  resultado       String   @db.VarChar(16)
+  correlationId   String   @db.VarChar(64)
+  chave           String   @db.VarChar(64)
+  antes           Json?
+  depois          Json?
+  createdAt       DateTime @default(now())
   payloadExpiraEm DateTime
 
   organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@unique([organizacaoId, chave])
   @@index([organizacaoId, createdAt, id])
   @@index([payloadExpiraEm])
@@ -2851,26 +2896,27 @@ model EventoAuditoria {
 
 // Intenção durável; conclusão de execução não significa entrega de mensagem.
 model JobAutomacao {
-  id String @id @default(cuid())
+  id            String      @id @default(cuid())
   organizacaoId String
-  tipo String @db.VarChar(80)
-  versao Int @default(1)
-  referencia String @db.VarChar(128)
-  chave String @db.VarChar(128)
-  payload Json @default("{}")
-  estado String @default("pendente") @db.VarChar(16)
-  agendadoPara DateTime @default(now())
-  expiraEm DateTime
-  tentativas Int @default(0)
-  maxTentativas Int @default(5)
-  leaseAte DateTime?
-  leaseToken String?
-  erro String? @db.VarChar(40)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  finishedAt DateTime?
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
-  eventos EventoJob[]
+  tipo          String      @db.VarChar(80)
+  versao        Int         @default(1)
+  referencia    String      @db.VarChar(128)
+  chave         String      @db.VarChar(128)
+  payload       Json        @default("{}")
+  estado        String      @default("pendente") @db.VarChar(16)
+  agendadoPara  DateTime    @default(now())
+  expiraEm      DateTime
+  tentativas    Int         @default(0)
+  maxTentativas Int         @default(5)
+  leaseAte      DateTime?
+  leaseToken    String?
+  erro          String?     @db.VarChar(40)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  finishedAt    DateTime?
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  eventos       EventoJob[]
+
   @@unique([organizacaoId, tipo, chave])
   @@index([organizacaoId, estado, agendadoPara, id])
   @@map("jobs_automacao")
@@ -2878,143 +2924,151 @@ model JobAutomacao {
 
 // Histórico reduzido de transições, sem payload, corpo de mensagem ou erro bruto.
 model EventoJob {
-  id String @id @default(cuid())
+  id            String       @id @default(cuid())
   organizacaoId String
-  jobId String
-  tentativa Int
-  evento String @db.VarChar(24)
-  motivo String? @db.VarChar(40)
-  createdAt DateTime @default(now())
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
-  job JobAutomacao @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  jobId         String
+  tentativa     Int
+  evento        String       @db.VarChar(24)
+  motivo        String?      @db.VarChar(40)
+  createdAt     DateTime     @default(now())
+  organizacao   Organizacao  @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  job           JobAutomacao @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
   @@index([organizacaoId, jobId, createdAt])
   @@map("eventos_job")
 }
 
 // Conteúdo reduzido/cifrado: limpar após 7 dias, conservar chave de deduplicação.
 model InboxWhatsapp {
-  id String @id @default(cuid())
-  organizacaoId String
-  instanceId String @db.VarChar(128)
-  providerMessageId String @db.VarChar(128)
-  contrato String @default("evolution-envelope-v1") @db.VarChar(40)
-  conteudoCifrado String?
-  estado String @default("pendente") @db.VarChar(32)
-  resultado String? @db.VarChar(40)
-  demandaId String?
-  createdAt DateTime @default(now())
-  processadoEm DateTime?
-  conteudoExpiraEm DateTime
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  id                String      @id @default(cuid())
+  organizacaoId     String
+  instanceId        String      @db.VarChar(128)
+  providerMessageId String      @db.VarChar(128)
+  contrato          String      @default("evolution-envelope-v1") @db.VarChar(40)
+  conteudoCifrado   String?
+  estado            String      @default("pendente") @db.VarChar(32)
+  resultado         String?     @db.VarChar(40)
+  demandaId         String?
+  createdAt         DateTime    @default(now())
+  processadoEm      DateTime?
+  conteudoExpiraEm  DateTime
+  organizacao       Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@unique([organizacaoId, instanceId, providerMessageId])
   @@index([organizacaoId, conteudoExpiraEm])
   @@map("inbox_whatsapp")
 }
 
 model SaidaWhatsapp {
-  pausada Boolean @default(false)
-  regraContexto Json?
-  id String @id @default(cuid())
-  organizacaoId String
-  chave String @db.VarChar(128)
-  revisao Int @default(0)
-  origem String @db.VarChar(16)
-  referencia String @db.VarChar(128)
-  destinatarioTipo String @db.VarChar(24)
-  destinatarioId String @db.VarChar(128)
-  telefoneHash String @db.VarChar(64)
-  telefoneCifrado String?
-  conteudoCifrado String?
-  instanceId String? @db.VarChar(128)
-  providerMessageId String? @db.VarChar(128)
-  estado String @default("aguardando") @db.VarChar(24)
-  motivo String? @db.VarChar(40)
-  tentativas Int @default(0)
-  proximaTentativa DateTime?
-  expiraEm DateTime
-  conteudoExpiraEm DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
-  registros TentativaWhatsapp[]
-  @@unique([organizacaoId,chave])
-  @@unique([organizacaoId,instanceId,providerMessageId])
-  @@index([organizacaoId,estado,createdAt])
+  pausada           Boolean             @default(false)
+  regraContexto     Json?
+  id                String              @id @default(cuid())
+  organizacaoId     String
+  chave             String              @db.VarChar(128)
+  revisao           Int                 @default(0)
+  origem            String              @db.VarChar(16)
+  referencia        String              @db.VarChar(128)
+  destinatarioTipo  String              @db.VarChar(24)
+  destinatarioId    String              @db.VarChar(128)
+  telefoneHash      String              @db.VarChar(64)
+  telefoneCifrado   String?
+  conteudoCifrado   String?
+  instanceId        String?             @db.VarChar(128)
+  providerMessageId String?             @db.VarChar(128)
+  estado            String              @default("aguardando") @db.VarChar(24)
+  motivo            String?             @db.VarChar(40)
+  tentativas        Int                 @default(0)
+  proximaTentativa  DateTime?
+  expiraEm          DateTime
+  conteudoExpiraEm  DateTime
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  organizacao       Organizacao         @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  registros         TentativaWhatsapp[]
+
+  @@unique([organizacaoId, chave])
+  @@unique([organizacaoId, instanceId, providerMessageId])
+  @@index([organizacaoId, estado, createdAt])
   @@map("saidas_whatsapp")
 }
+
 model TentativaWhatsapp {
-  id String @id @default(cuid())
-  organizacaoId String
-  saidaId String
-  numero Int
-  leaseToken String
-  resultado String @db.VarChar(24)
-  httpStatus Int?
-  providerMessageId String? @db.VarChar(128)
-  motivo String? @db.VarChar(40)
-  createdAt DateTime @default(now())
-  finishedAt DateTime?
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
-  saida SaidaWhatsapp @relation(fields: [saidaId], references: [id], onDelete: Cascade)
-  @@unique([saidaId,numero])
-  @@index([organizacaoId,saidaId])
+  id                String        @id @default(cuid())
+  organizacaoId     String
+  saidaId           String
+  numero            Int
+  leaseToken        String
+  resultado         String        @db.VarChar(24)
+  httpStatus        Int?
+  providerMessageId String?       @db.VarChar(128)
+  motivo            String?       @db.VarChar(40)
+  createdAt         DateTime      @default(now())
+  finishedAt        DateTime?
+  organizacao       Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  saida             SaidaWhatsapp @relation(fields: [saidaId], references: [id], onDelete: Cascade)
+
+  @@unique([saidaId, numero])
+  @@index([organizacaoId, saidaId])
   @@map("tentativas_whatsapp")
 }
+
 model ReciboWhatsapp {
-  id String @id @default(cuid())
-  organizacaoId String
-  instanceId String @db.VarChar(128)
-  providerMessageId String @db.VarChar(128)
-  telefoneHash String @db.VarChar(64)
-  chave String @db.VarChar(64)
-  estado String @db.VarChar(24)
-  ocorridoEm DateTime
-  createdAt DateTime @default(now())
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
-  @@unique([organizacaoId,chave])
-  @@index([organizacaoId,instanceId,providerMessageId])
+  id                String      @id @default(cuid())
+  organizacaoId     String
+  instanceId        String      @db.VarChar(128)
+  providerMessageId String      @db.VarChar(128)
+  telefoneHash      String      @db.VarChar(64)
+  chave             String      @db.VarChar(64)
+  estado            String      @db.VarChar(24)
+  ocorridoEm        DateTime
+  createdAt         DateTime    @default(now())
+  organizacao       Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, chave])
+  @@index([organizacaoId, instanceId, providerMessageId])
   @@map("recibos_whatsapp")
 }
 
-
 // O06: orçamento em tokens. Preço ausente não equivale a custo zero.
 model PoliticaIA {
-  organizacaoId String @id
-  habilitada Boolean @default(true)
-  tokensDia Int @default(100000)
-  simultaneas Int @default(2)
-  entradaBytes Int @default(32768)
-  saidaTokens Int @default(4096)
-  updatedAt DateTime @updatedAt
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  organizacaoId String      @id
+  habilitada    Boolean     @default(true)
+  tokensDia     Int         @default(100000)
+  simultaneas   Int         @default(2)
+  entradaBytes  Int         @default(32768)
+  saidaTokens   Int         @default(4096)
+  updatedAt     DateTime    @updatedAt
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@map("politicas_ia")
 }
 
 model ConsumoIA {
-  id String @id @default(cuid())
-  organizacaoId String
-  usuarioId String
-  finalidade String @db.VarChar(80)
-  modelo String @db.VarChar(80)
-  tentativa Int @default(1)
-  estado String @default("reservado") @db.VarChar(20)
-  token String
-  periodo DateTime @db.Date
-  reservaTokens Int
-  entradaBytes Int
-  limiteSaida Int
-  debitoTokens Int
-  entradaTokens Int?
-  saidaTokens Int?
+  id                 String      @id @default(cuid())
+  organizacaoId      String
+  usuarioId          String
+  finalidade         String      @db.VarChar(80)
+  modelo             String      @db.VarChar(80)
+  tentativa          Int         @default(1)
+  estado             String      @default("reservado") @db.VarChar(20)
+  token              String
+  periodo            DateTime    @db.Date
+  reservaTokens      Int
+  entradaBytes       Int
+  limiteSaida        Int
+  debitoTokens       Int
+  entradaTokens      Int?
+  saidaTokens        Int?
   cacheLeituraTokens Int?
   cacheEscritaTokens Int?
-  duracaoMs Int?
-  provedorId String? @db.VarChar(128)
-  expiraEm DateTime
-  iniciadoEm DateTime?
-  concluidoEm DateTime?
-  createdAt DateTime @default(now())
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  duracaoMs          Int?
+  provedorId         String?     @db.VarChar(128)
+  expiraEm           DateTime
+  iniciadoEm         DateTime?
+  concluidoEm        DateTime?
+  createdAt          DateTime    @default(now())
+  organizacao        Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@index([organizacaoId, periodo])
   @@index([organizacaoId, estado, expiraEm])
   @@map("consumos_ia")
@@ -3022,66 +3076,69 @@ model ConsumoIA {
 
 // Cópia privada do original; nunca substitui Arquivo.url ou linkFinal.
 model CopiaDrive {
-  id String @id @default(cuid())
-  organizacaoId String
-  arquivoId String
-  fonteVersao Int
-  fonteBucket String
+  id             String      @id @default(cuid())
+  organizacaoId  String
+  arquivoId      String
+  fonteVersao    Int
+  fonteBucket    String
   fonteObjectKey String
-  fonteSha256 String?
-  pastaId String
-  conexao String
-  chave String @unique
-  driveFileId String?
-  driveVersion String?
-  sha256 String?
-  md5 String?
-  tamanho Int?
-  estado String @default("pendente")
-  erro String?
-  concluidoEm DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  organizacao Organizacao @relation(fields:[organizacaoId],references:[id],onDelete:Cascade)
-  arquivo Arquivo @relation(fields:[arquivoId],references:[id],onDelete:Cascade)
-  @@unique([organizacaoId,arquivoId,fonteVersao,pastaId,conexao], map: "copias_drive_identidade_key")
-  @@index([organizacaoId,estado,createdAt])
+  fonteSha256    String?
+  pastaId        String
+  conexao        String
+  chave          String      @unique
+  driveFileId    String?
+  driveVersion   String?
+  sha256         String?
+  md5            String?
+  tamanho        Int?
+  estado         String      @default("pendente")
+  erro           String?
+  concluidoEm    DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  organizacao    Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  arquivo        Arquivo     @relation(fields: [arquivoId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, arquivoId, fonteVersao, pastaId, conexao], map: "copias_drive_identidade_key")
+  @@index([organizacaoId, estado, createdAt])
   @@map("copias_drive")
 }
 
 // Plano de manutenção explícito; contém somente referências e hashes, não bytes/segredos.
 model LoteAcervo {
-  id String @id @default(cuid())
+  id            String      @id @default(cuid())
   organizacaoId String
-  operadorId String
-  snapshot Json
-  resultado Json?
-  estado String @default("simulado")
-  expiraEm DateTime
-  createdAt DateTime @default(now())
-  aplicadoEm DateTime?
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  operadorId    String
+  snapshot      Json
+  resultado     Json?
+  estado        String      @default("simulado")
+  expiraEm      DateTime
+  createdAt     DateTime    @default(now())
+  aplicadoEm    DateTime?
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@index([organizacaoId, createdAt])
   @@map("lotes_acervo")
 }
 
 // Custos complementares. Externos permanecem exclusivamente em CustoVideomaker.
 model LancamentoSetor {
-  id String @id @default(cuid())
+  id            String      @id @default(cuid())
   organizacaoId String
-  competencia String
-  categoria String
-  descricao String
-  valor Decimal? @db.Decimal(14, 2)
-  moeda String @default("BRL")
-  fonte String
-  chaveOrigem String
-  assinatura String
-  usuarioId String?
-  criadoPor String
-  canceladoEm DateTime?
-  createdAt DateTime @default(now())
-  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  competencia   String
+  categoria     String
+  descricao     String
+  valor         Decimal?    @db.Decimal(14, 2)
+  moeda         String      @default("BRL")
+  fonte         String
+  chaveOrigem   String
+  assinatura    String
+  usuarioId     String?
+  criadoPor     String
+  canceladoEm   DateTime?
+  createdAt     DateTime    @default(now())
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+
   @@unique([organizacaoId, chaveOrigem])
   @@index([organizacaoId, competencia])
   @@map("lancamentos_setor")

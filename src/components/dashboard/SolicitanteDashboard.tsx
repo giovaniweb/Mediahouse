@@ -8,6 +8,8 @@ import { fetcher } from "@/lib/fetcher"
 import { formatarData } from "@/lib/datas"
 import { cn } from "@/lib/utils"
 import type { ResumoDoPedido } from "@/lib/meus-pedidos"
+import { useMe } from "@/hooks/usePermissoes"
+import { acessoDasAreas } from "@/lib/painel-departamento"
 
 // "Meus Pedidos" — o painel de quem pede (solicitante). Sem quadro: a pessoa
 // quer saber em que pé está cada pedido, e a próxima jogada, se for dela.
@@ -106,6 +108,12 @@ export function SolicitanteDashboard() {
   const andamento = pedidos.filter((p) => p.aberto && !p.esperandoVoce)
   const encerrados = pedidos.filter((p) => !p.aberto)
   const primeiroNome = session?.user?.name?.split(" ")[0]
+  // Quem é só do Growth abre o pedido no formulário do Growth. Antes este botão
+  // levava sempre ao do Audiovisual, e a arte caía lá (16/12/2026). O "Vai
+  // para" no topo do formulário troca, para os dois casos.
+  const { data: me } = useMe()
+  const acesso = acessoDasAreas(me)
+  const novoPedido = acesso?.growth && !acesso.audiovisual ? "/design?nova=1" : "/demandas/nova"
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto w-full">
@@ -114,7 +122,7 @@ export function SolicitanteDashboard() {
           <h1 className="text-xl font-bold text-zinc-100">{primeiroNome ? `Olá, ${primeiroNome}` : "Meus pedidos"}</h1>
           <p className="text-sm text-zinc-500">Em que pé está cada coisa que você pediu.</p>
         </div>
-        <Link href="/demandas/nova" className="flex items-center gap-1.5 text-sm font-medium bg-purple-600 hover:bg-purple-500 text-white px-3.5 py-2 rounded-lg">
+        <Link href={novoPedido} className="flex items-center gap-1.5 text-sm font-medium bg-purple-600 hover:bg-purple-500 text-white px-3.5 py-2 rounded-lg">
           <Plus className="w-4 h-4" /> Novo pedido
         </Link>
       </div>

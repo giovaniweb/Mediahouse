@@ -36,6 +36,8 @@ const CAMPOS_RASTREADOS: Record<string, string> = {
   prioridade: "prioridade",
   cidade: "cidade",
   classificacao: "classificação",
+  foco: "equipamento ou institucional",
+  marcaId: "marca",
   linhaProjetoId: "linha/projeto",
   linkBrutos: "link dos brutos",
   linkFinal: "link do vídeo final",
