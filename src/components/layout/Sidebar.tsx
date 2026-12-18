@@ -13,6 +13,7 @@ import {
   Settings,
   CalendarDays,
   CalendarRange,
+  CalendarCheck,
   ClipboardCheck,
   ClipboardList,
   DollarSign,
@@ -62,6 +63,8 @@ const sections = [
     items: [
       { href: "/hoje", label: "Hoje", icon: Home },
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      // Diretoria e gestão (16/12/2026): o que a semana entregou, por departamento.
+      { href: "/resumo-semana", label: "Resumo da semana", icon: CalendarCheck },
       // "Meu trabalho" (/meu-trabalho, a lista completa) saiu do menu em 05/10/2026:
       // ficava ao lado de "Hoje" parecendo a mesma coisa. Continua no ar, pelo
       // "Ver meu trabalho →" no fim de Hoje.
@@ -210,6 +213,8 @@ export function Sidebar() {
     // `/coberturas` — que mora em "Audiovisual" e pertence a "eventos" — não
     // batia em nenhuma das duas. Ficou meses no menu de um módulo desligado.
     if (rotaDeModuloDesligado(href, mods)) return false
+    // Só a gestão (a rota recusa os outros). Enquanto o perfil carrega, some.
+    if (href === "/resumo-semana") return isAdmin
     if (!me?.permissoes) return true // loading → mostra tudo
     if (isAdmin) return true
     // O histórico de cada área aparece exatamente para quem a página aceita.

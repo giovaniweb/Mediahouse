@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/agentes?agente=fim-do-dia",
       "schedule": "0 21 * * 1-5"
+    },
+    {
+      "path": "/api/cron/agentes?agente=resumo-semana",
+      "schedule": "0 20 * * 5"
     }
   ]
 }
