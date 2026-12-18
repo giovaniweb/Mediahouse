@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { diariasDaEmpresa } from "@/lib/videomaker-vinculo"
 import { inicioDoDia } from "@/lib/datas"
 import { PRODUCAO_EM_ABERTO, STATUS_PRAZO_PAUSADO } from "@/lib/status"
+import { TRABALHO_DO_EXECUTOR_EM_ABERTO } from "@/lib/entrega-executor"
 import { metricasOperacionais } from "@/lib/metricas-operacionais"
 import type { RecorteMetricas } from "@/lib/metricas-recorte"
 export async function metricasRelatorio(organizacaoId: string, recorte: RecorteMetricas, financeiro: boolean) {
@@ -97,9 +98,11 @@ export async function metricasRelatorio(organizacaoId: string, recorte: RecorteM
       area,
       organizacaoId,
       videomakerId: { not: null },
+      // Produtividade de quem produz: entregue para aprovar no período (16/12/2026)
+      // ou ainda com ele. A aprovação do cliente segue nos números do departamento.
       OR: [
-        { producaoConcluidaEm: { gte: deDate, lt: ateDate } },
-        PRODUCAO_EM_ABERTO,
+        { entregueParaAprovacaoEm: { gte: deDate, lt: ateDate } },
+        TRABALHO_DO_EXECUTOR_EM_ABERTO,
       ],
     },
     _count: { id: true },

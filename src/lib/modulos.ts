@@ -18,7 +18,7 @@
 // O ligado/desligado POR EMPRESA vive no banco (ModuloOrganizacao) e é lido por
 // src/lib/modulos-org.ts. Aqui não há estado de cliente.
 
-export type Modulo = "growth" | "eventos" | "ideias" | "mensagens" | "cutflow" | "conversao" | "rede" | "cobranca" | "acervo"
+export type Modulo = "growth" | "eventos" | "ideias" | "mensagens" | "cutflow" | "conversao" | "rede" | "cobranca" | "acervo" | "resumo"
 
 export const MODULOS: { chave: Modulo; nome: string; descricao: string }[] = [
   { chave: "growth", nome: "Growth / Conteúdos", descricao: "Área de design, kanban próprio e galeria de criativos." },
@@ -30,6 +30,7 @@ export const MODULOS: { chave: Modulo; nome: string; descricao: string }[] = [
   { chave: "rede", nome: "Videomakers da rede", descricao: "Buscar os videomakers da rede do NuFlow que não são da empresa, ver o score e convidar; quem aceita entra na lista. Desligado, a empresa trabalha só com os próprios videomakers." },
   { chave: "cobranca", nome: "Cobrança a quem pediu", descricao: "Uma vez por dia, pelo WhatsApp, cobra quem pediu a demanda até aprovar (coluna Aprovação) ou marcar como postado (Para Postar, com link sem login). Da 2ª cobrança em diante vai com a arte de brincadeira do VideoSPC/ArteSERASA." },
   { chave: "acervo", nome: "Acervo de vídeos", descricao: "Busca e download do acervo de vídeos da empresa guardado no Google Drive: pelo nome ou pelo que é dito no vídeo, com miniatura e link direto. A lista é publicada por script (scripts/acervo/publicar-acervo.mjs)." },
+  { chave: "resumo", nome: "Relatório de sexta", descricao: "Toda sexta às 17h (São Paulo), manda pelo WhatsApp a imagem do resumo da semana de cada departamento para quem a gestão escolheu em Resumo da semana. A página do resumo existe com ou sem o módulo: ele liga só o envio." },
 ]
 
 /**
@@ -52,6 +53,7 @@ export const DISPONIVEL_NA_PLATAFORMA: Record<Modulo, boolean> = {
   rede: true,
   cobranca: true,
   acervo: true,
+  resumo: true,
 }
 
 /** O que uma empresa recebe quando ninguém decidiu nada para ela. */
@@ -79,6 +81,10 @@ export const PADRAO_MODULOS: Record<Modulo, boolean> = {
   // 4.040 vídeos no Drive). Nasce desligado; o Giovani liga no Super Admin só
   // onde houver acervo publicado.
   acervo: false,
+  // Relatório de sexta (16/12/2026): a imagem do resumo da semana pelo
+  // WhatsApp. Nasce desligado em toda empresa; o Giovani liga no Super Admin
+  // depois de ver a imagem (src/lib/resumo-semana-envio.ts).
+  resumo: false,
 }
 
 // Rotas (páginas + APIs) de cada módulo. O bloqueio cobre o caminho exato e
@@ -117,6 +123,9 @@ export const ROTAS_POR_MODULO: Record<Modulo, string[]> = {
   cobranca: [],
   // A tela e as duas rotas que ela chama (lista assinada e miniaturas).
   acervo: ["/acervo", "/api/acervo"],
+  // Sem rota própria: a página /resumo-semana é da gestão com ou sem o módulo,
+  // que liga só o envio de sexta (rotina "resumo-semana").
+  resumo: [],
 }
 
 /** A que módulo um caminho pertence, se pertencer a algum. */

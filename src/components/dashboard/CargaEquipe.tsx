@@ -8,6 +8,8 @@ interface CargaEditor {
   cargaAtual: number
   cargaLimite: number
   status: string
+  /** Entregue, aguardando aprovação: fora da carga (16/12/2026). */
+  aguardandoAprovacao?: number
 }
 
 interface CargaEquipeProps {
@@ -72,6 +74,11 @@ export function CargaEquipe({ editores, isLoading }: CargaEquipeProps) {
                     style={{ width: `${pct}%` }}
                   />
                 </div>
+                {(editor.aguardandoAprovacao ?? 0) > 0 && (
+                  <p className="text-[11px] text-sky-300/80 mt-1">
+                    + {editor.aguardandoAprovacao} entregue{editor.aguardandoAprovacao === 1 ? "" : "s"}, aguardando aprovação
+                  </p>
+                )}
               </Link>
             )
           })}

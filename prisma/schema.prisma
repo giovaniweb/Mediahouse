@@ -236,6 +236,7 @@ model Usuario {
   cutflowPuxadas      CutflowPuxada[]
   tokensMcp           TokenMcp[]
   preferenciasAviso   PreferenciaAviso[]
+  resumoDestinatarios ResumoSemanalDestinatario[]
 
   @@map("usuarios")
 }
@@ -686,6 +687,12 @@ model Demanda {
   // produtividade contam a entrega por ela; a postagem segue no quadro sem
   // pesar como pendência da produção.
   producaoConcluidaEm DateTime?
+  // Quando quem produz (videomaker, editor) entregou a peça para aprovar:
+  // edição finalizada / revisão pendente ou adiante. Gravada e limpa por
+  // gatilho quando statusInterno muda (migration 20261216000000_entregue_para_
+  // aprovacao); ajuste pedido limpa, a próxima entrega grava de novo. Carga,
+  // prazos e produtividade de quem produz contam por ela (lib/entrega-executor).
+  entregueParaAprovacaoEm DateTime?
   limpezaNotificadaEm DateTime? // quando foi enviado aviso de 20 dias
   limpezaExecutadaEm  DateTime? // quando foi removida a referência de brutos
 
@@ -767,6 +774,7 @@ model Demanda {
   @@index([organizacaoId])
   @@index([organizacaoId, statusVisivel])
   @@index([organizacaoId, area, producaoConcluidaEm])
+  @@index([organizacaoId, area, entregueParaAprovacaoEm])
   @@index([mcpTokenId])
   @@index([marcaId])
   @@map("demandas")
@@ -2444,6 +2452,7 @@ model ProducaoManual {
 model Organizacao {
   preferenciasAviso            PreferenciaAviso[]
   tiposDemandaGrowth           TipoDemandaGrowth[]
+  resumoDestinatarios          ResumoSemanalDestinatario[]
   lancamentosSetor             LancamentoSetor[]
   materiaisVideomaker          MaterialVideomaker[]
   cutflowSessoes               CutflowSessao[]
@@ -3262,4 +3271,24 @@ model AceiteTermos {
 
   @@index([organizacaoId, titularTipo, titularId, createdAt])
   @@map("aceites_termos")
+}
+
+// Relatório de sexta (16/12/2026): quem recebe a imagem do resumo da semana de
+// cada departamento. Sem linha para o departamento, vale o padrão (admin e
+// gestores da área). Migration 20261216000000_resumo_semanal_destinatarios.
+model ResumoSemanalDestinatario {
+  id            String   @id @default(cuid())
+  organizacaoId String
+  /// "audiovisual" | "growth"
+  area          String
+  usuarioId     String
+  criadoPorId   String?
+  createdAt     DateTime @default(now())
+
+  organizacao Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: Cascade)
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([organizacaoId, area, usuarioId])
+  @@index([organizacaoId])
+  @@map("resumo_semanal_destinatarios")
 }

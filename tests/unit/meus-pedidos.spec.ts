@@ -25,8 +25,8 @@ describe("resumo do pedido", () => {
   })
 
   it("depois do ajuste pedido, a vez é de quem edita", () => {
-    // O card continua na coluna de aprovação, mas não há versão para aprovar.
-    const r = resumoDoPedido(pedido({ statusInterno: "ajuste_solicitado", statusVisivel: "aprovacao" }), hoje)
+    // O card voltou para a Edição (16/12/2026): não há versão para aprovar.
+    const r = resumoDoPedido(pedido({ statusInterno: "ajuste_solicitado", statusVisivel: "edicao" }), hoje)
     expect(r).toMatchObject({ situacao: "Ajuste pedido, em correção", tom: "andamento", esperandoVoce: false })
   })
 

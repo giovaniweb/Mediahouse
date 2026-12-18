@@ -9,6 +9,7 @@ import { objeto, type ConteudoEntrada } from "@/lib/whatsapp-inbox-contrato"
 
 import { contextoRegraValido, type ContextoRegra } from "@/lib/regras-operacionais"
 import { artesLigadas, familiaDaSaida } from "@/lib/avisos-arte"
+import { lerChaveDoResumo } from "@/lib/resumo-semana-texto"
 import { categoriaDaSaida, demandaDaSaida, type CategoriaAviso } from "@/lib/avisos-categorias"
 import { podeAvisar } from "@/lib/preferencias-aviso"
 import { ambientePermite, etapaDaCobranca } from "@/lib/cobranca-solicitante-regra"
@@ -209,12 +210,21 @@ export async function enviarEvolution(config:ConfigEnvio,telefone:string,texto:s
  *   como qualquer envio incerto.
  */
 async function enviarComArte(cfg:ConfigEnvio,s:SaidaWhatsapp,telefone:string,texto:string):Promise<RespostaEnvio> {
-  const familia=artesLigadas(telefone,s.destinatarioTipo==="cliente" ? "cliente" : "equipe") && s.tentativas===0 ? familiaDaSaida(s) : null
-  if(!familia) return enviarEvolution(cfg,telefone,texto)
+  // Relatório de sexta (resumo-semana-envio.ts): a imagem É o relatório, então
+  // vai sem depender das artes ligadas e também numa nova tentativa. As outras
+  // garantias (falhou o desenho ou a Evolution recusou: só o texto) valem igual.
+  const resumo=lerChaveDoResumo(s.chave)
+  const familia=!resumo && artesLigadas(telefone,s.destinatarioTipo==="cliente" ? "cliente" : "equipe") && s.tentativas===0 ? familiaDaSaida(s) : null
+  if(!resumo && !familia) return enviarEvolution(cfg,telefone,texto)
   let imagem:ImagemEnvio
   try {
-    const {imagemDoAviso}=await import("@/lib/avisos-arte-imagem")
-    imagem=await imagemDoAviso(familia,s.id)
+    if(resumo) {
+      const [{fichaDaSaida},{imagemDoResumo}]=await Promise.all([import("@/lib/resumo-semana-envio"),import("@/lib/resumo-semana-imagem")])
+      imagem=await imagemDoResumo(await fichaDaSaida(s.organizacaoId,resumo.area,resumo.de))
+    } else {
+      const {imagemDoAviso}=await import("@/lib/avisos-arte-imagem")
+      imagem=await imagemDoAviso(familia!,s.id)
+    }
   } catch (e) {
     console.error("[WhatsApp] Arte do aviso não desenhada, vai só o texto:",e instanceof Error ? e.message : e)
     return enviarEvolution(cfg,telefone,texto)

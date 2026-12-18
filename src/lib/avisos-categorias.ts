@@ -214,7 +214,7 @@ export function categoriaDaRegra(regra: unknown): CategoriaAviso | null {
 const ALERTA_PARA_CATEGORIA: Record<string, CategoriaAviso> = {
   nova_demanda_audiovisual: "pedidos", demanda_externa: "pedidos", demanda_email: "pedidos",
   urgencia_pendente: "pedidos", aprovacao_pendente: "pedidos",
-  video_aprovado: "andamento", ajuste_solicitado: "andamento", espelho_movimentou: "andamento",
+  video_aprovado: "andamento", ajuste_solicitado: "andamento", nova_versao_entrega: "andamento", espelho_movimentou: "andamento",
   mencao_comentario: "comentarios",
   material_recebido: "gravacoes", nf_recebida: "gravacoes", gravacao_pendente: "gravacoes",
   novo_videomaker_pendente: "gravacoes", novo_designer_pendente: "gravacoes",

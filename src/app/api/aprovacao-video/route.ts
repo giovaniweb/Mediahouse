@@ -12,6 +12,7 @@ import { ehGestor } from "@/lib/papel"
 import { permissoesEfetivas } from "@/lib/permissoes-server"
 import type { Prisma } from "@prisma/client"
 import { novoTokenPublico } from "@/lib/acompanhamento-gravacao"
+import { avisoDaVersaoNova, chaveDaEntregaPronta, resumoDoAjuste } from "@/lib/ajuste-da-entrega"
 
 // GET /api/aprovacao-video?status=pendente&area=audiovisual|design
 // Aprovações de entregável da organização logada. Existe porque a aba "Vídeos"
@@ -101,6 +102,21 @@ export async function POST(req: NextRequest) {
     const dias = Number.isFinite(pedidos) && pedidos >= 1 ? Math.min(pedidos, 90) : 30
     const expiresAt = new Date(Date.now() + dias * 24 * 60 * 60 * 1000)
 
+    // A versão anterior, quando existe: se voltou com ajuste, esta é a resposta
+    // a ele, e é isso que quem pediu precisa ler (lib/ajuste-da-entrega.ts).
+    const [anterior, versoesAntes] = await Promise.all([
+      prisma.aprovacaoVideo.findFirst({
+        where: { demandaId: demandaId as string },
+        orderBy: { createdAt: "desc" },
+        select: { status: true, comentario: true, updatedAt: true },
+      }),
+      prisma.aprovacaoVideo.count({ where: { demandaId: demandaId as string } }),
+    ])
+    const ajusteRespondido = anterior?.status === "feedback_solicitado"
+      ? { comentario: anterior.comentario, quando: anterior.updatedAt }
+      : null
+    const versao = versoesAntes + 1
+
     const aprovacao = await prisma.aprovacaoVideo.create({
       data: {
         token: novoTokenPublico(),
@@ -130,17 +146,41 @@ export async function POST(req: NextRequest) {
       ? demanda.titulo.substring(0, 47) + "..."
       : demanda.titulo
 
+    const ehArte = demanda.area === "design"
     if (telefoneSolicitante) {
-      const msg = `🎥 *NuFlow — Vídeo Pronto para Aprovação!*\n\nHey ${nomeSolicitante.split(" ")[0]}! O vídeo da sua demanda está pronto!\n\n📋 *${demanda.codigo}* — ${tituloMsg}\n\n🔗 Acesse pelo link abaixo:\n${link}\n\n_Válido por ${dias} dias._`
-
-      emSegundoPlano(() => sendWhatsappMessage(telefoneSolicitante, msg, demandaId as string, demanda.organizacaoId), "wa-link-aprovacao")
+      const msg = avisoDaVersaoNova({
+        primeiroNome: nomeSolicitante.split(" ")[0], codigo: demanda.codigo, titulo: tituloMsg,
+        link, dias, ehArte, versao, ajuste: ajusteRespondido,
+      })
+      // A mesma notícia sai do quadro ao mover para revisão (lib/kanban-avisos,
+      // revisao_pendente). Com a mesma chave, a fila manda uma só — esta, que
+      // diz se é a versão nova de um ajuste.
+      emSegundoPlano(() => sendWhatsappMessage(telefoneSolicitante, msg, demandaId as string, demanda.organizacaoId,
+        { chave: chaveDaEntregaPronta(link, telefoneSolicitante) }), "wa-link-aprovacao")
     }
 
     // Notifica admin/gestor que link foi gerado
     emSegundoPlano(() => notificarGestores(
-      `🎬 *Link de Aprovação Gerado*\n\n📋 *${demanda.codigo}* — ${tituloMsg}\n👤 Enviado para: ${nomeSolicitante}\n🔗 ${link}`,
+      ajusteRespondido
+        ? `🔁 *Nova versão enviada (versão ${versao})*\n\n📋 *${demanda.codigo}* — ${tituloMsg}\n💬 Responde ao ajuste: "${resumoDoAjuste(ajusteRespondido.comentario, 120)}"\n👤 Aguardando: ${nomeSolicitante}\n🔗 ${link}`
+        : `🎬 *Link de Aprovação Gerado*\n\n📋 *${demanda.codigo}* — ${tituloMsg}\n👤 Enviado para: ${nomeSolicitante}\n🔗 ${link}`,
       demanda.organizacaoId, "aguardando", demandaId as string
     ), "gestores-link-aprovacao")
+
+    // No sino de quem acompanha o card (quem pediu, a gestão): a versão nova de
+    // um ajuste. Sem ela, o ajuste sumia do sino e nada dizia que a resposta
+    // tinha chegado. É fato: expira por idade (lib/alertas.ts).
+    if (ajusteRespondido) {
+      await prisma.alertaIA.create({
+        data: {
+          organizacaoId: demanda.organizacaoId,
+          demandaId: demandaId as string,
+          tipoAlerta: "nova_versao_entrega",
+          mensagem: `🔁 Nova versão de ${demanda.codigo} para aprovar (versão ${versao}), com o ajuste pedido: "${resumoDoAjuste(ajusteRespondido.comentario, 120)}"`,
+          severidade: "info",
+        },
+      }).catch((e) => console.error("[aprovacao-video] alerta da nova versão:", e))
+    }
 
     return NextResponse.json({ ok: true, token: aprovacao.token, link })
   } catch (e) {

@@ -10,6 +10,7 @@ import { vinculosDaEmpresa } from "@/lib/editor-vinculo"
 import { gravarDadosPrivadosEditor } from "@/lib/editor-dados"
 import { semCapacidade } from "@/lib/acesso"
 import { PRODUCAO_EM_ABERTO } from "@/lib/status"
+import { STATUS_ENTREGUE_PARA_APROVACAO, trabalhoDoExecutorAberto } from "@/lib/entrega-executor"
 
 export async function GET(req: NextRequest) {
   const session = await auth()
@@ -42,9 +43,10 @@ export async function GET(req: NextRequest) {
       // /api/editores/[id]/avaliar: desta empresa e as antigas sem empresa.
       _count: { select: { avaliacoes: { where: { OR: [{ organizacaoId }, { organizacaoId: null }] } } } },
       demandas: {
-        // Carga: aprovado pelo cliente já saiu da mão do editor (10/12/2026).
+        // Carga: aprovado pelo cliente já saiu da mão do editor (10/12/2026), e
+        // o entregue aguardando aprovação também (16/12/2026), separado abaixo.
         where: PRODUCAO_EM_ABERTO,
-        select: { id: true, pesoDemanda: true, titulo: true, prioridade: true, statusVisivel: true },
+        select: { id: true, pesoDemanda: true, titulo: true, prioridade: true, statusVisivel: true, statusInterno: true },
       },
     },
     orderBy: { nome: "asc" },
@@ -57,13 +59,16 @@ export async function GET(req: NextRequest) {
   const vinculos = await vinculosDaEmpresa(editores.map((e) => e.id), organizacaoId)
   const editoresComCarga = editores.map((e) => {
     const v = vinculos.get(e.id)
+    const demandas = e.demandas.filter(trabalhoDoExecutorAberto)
     return {
       ...e,
+      demandas,
+      aguardandoAprovacao: e.demandas.filter((d) => (STATUS_ENTREGUE_PARA_APROVACAO as string[]).includes(d.statusInterno)).length,
       // Sem fallback para o perfil: as colunas não existem mais lá. Sem vínculo
       // o editor nem apareceria nesta lista, então o padrão é só defesa.
       cargaLimite: v?.cargaLimite ?? 5,
       status: (v?.status as "ativo" | "inativo") ?? e.status,
-      _count: { demandas: e.demandas.length, avaliacoes: e._count.avaliacoes },
+      _count: { demandas: demandas.length, avaliacoes: e._count.avaliacoes },
     }
   })
 

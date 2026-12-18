@@ -9,6 +9,7 @@ import { comOrg } from "@/lib/org-contexto"
 import { prismaAuth } from "@/lib/prisma-auth"
 import { executarRotina, ROTINAS, type Rotina } from "@/lib/automacoes-regras"
 import { rodarFimDoDia } from "@/lib/resumo-fim-do-dia"
+import { rodarRelatorioDeSexta } from "@/lib/resumo-semana-envio"
 import { processarInbox, limparConteudoInbox } from "@/lib/whatsapp-inbox"
 import { processarSaidas } from "@/lib/whatsapp-outbox"
 import { recuperarExecucoesDuravel } from "@/lib/fila-manutencao"
@@ -26,7 +27,11 @@ export async function GET(req:NextRequest) {
   // fim-do-dia (12/11/2026): o resumo por pessoa, em lib/resumo-fim-do-dia.ts. Fora de
   // ROTINAS de propósito: não cria alerta nem resolve nada, só monta a mensagem de cada um.
   const fimDoDia=agente==="fim-do-dia"
-  if(!fimDoDia && !ROTINAS.includes(agente as Rotina)) return NextResponse.json({error:"rotina_invalida"},{status:400})
+  // resumo-semana (16/12/2026): o relatório de sexta às 17h, em lib/resumo-semana-envio.ts.
+  // Também fora de ROTINAS, pelo mesmo motivo; só faz algo com o módulo "resumo" ligado.
+  const relatorio=agente==="resumo-semana"
+  const semRegras=fimDoDia || relatorio
+  if(!semRegras && !ROTINAS.includes(agente as Rotina)) return NextResponse.json({error:"rotina_invalida"},{status:400})
   const cursor=req.nextUrl.searchParams.get("cursor")?.slice(0,128)
   const {resultados,proximoCursor}=await percorrerEmpresas({
     cursor, orcamentoMs:240_000,
@@ -38,10 +43,11 @@ export async function GET(req:NextRequest) {
       const midia=await prepararMidias(org.id)
       const inbox=await processarInbox(org.id)
       await limparConteudoInbox(org.id)
-      const regras=fimDoDia ? null : await comOrg(org.id,()=>executarRotina(org.id,agente as Rotina))
+      const regras=semRegras ? null : await comOrg(org.id,()=>executarRotina(org.id,agente as Rotina))
       const resumo=fimDoDia ? await rodarFimDoDia(org.id) : null
+      const semanal=relatorio ? await rodarRelatorioDeSexta(org.id) : null
       const saidas=await processarSaidas(org.id)
-      return {dados:{organizacaoId:org.id,fila,midia,inbox,...(regras?{regras}:{}),...(resumo?{resumo}:{}),saidas},contadores:{concluidos:midia.concluidos+fila.concluidos+inbox.concluidos+saidas.aceitos,falhos:midia.falhos+fila.falhos+inbox.falhos+saidas.falhos+saidas.desconhecidos,pendentes:regras?.intencoesCriadas ?? resumo?.whatsapp ?? 0}}
+      return {dados:{organizacaoId:org.id,fila,midia,inbox,...(regras?{regras}:{}),...(resumo?{resumo}:{}),...(semanal?{semanal}:{}),saidas},contadores:{concluidos:midia.concluidos+fila.concluidos+inbox.concluidos+saidas.aceitos,falhos:midia.falhos+fila.falhos+inbox.falhos+saidas.falhos+saidas.desconhecidos,pendentes:regras?.intencoesCriadas ?? resumo?.whatsapp ?? (semanal && "enfileirados" in semanal ? semanal.enfileirados : 0)}}
       })
       return dados
     } catch {return {organizacaoId:org.id,erro:"falha_local" as const}}

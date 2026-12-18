@@ -83,9 +83,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     ? await prisma.aprovacaoVideo.findFirst({
         where: { demandaId: aprovacao.demandaId, createdAt: { lt: aprovacao.createdAt } },
         orderBy: { createdAt: "desc" },
-        select: { urlVideo: true, nomeVideo: true, comentario: true, status: true, createdAt: true },
+        // `updatedAt` é quando aquela versão foi respondida — a data do ajuste.
+        select: { urlVideo: true, nomeVideo: true, comentario: true, status: true, createdAt: true, updatedAt: true },
       })
     : null
+  // Qual versão é esta (1ª, 2ª…): "versão 2, com o ajuste de 14/12" diz a quem
+  // aprova que não está vendo de novo o mesmo corte.
+  const versao = aprovacao.demandaId
+    ? await prisma.aprovacaoVideo.count({ where: { demandaId: aprovacao.demandaId, createdAt: { lte: aprovacao.createdAt } } })
+    : 1
 
   // A mídia nova vive em bucket privado. Quem abre esta página não tem conta —
   // a credencial dela é o token, e ele passa a valer para o ARQUIVO também.
@@ -103,6 +109,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     aprovacao: { ...aprovacao, urlVideo: comToken(aprovacao.urlVideo, token) ?? aprovacao.urlVideo },
     urlDownload: paraDownload(comToken(original ?? aprovacao.urlVideo, token) ?? aprovacao.urlVideo),
     expirado,
+    versao: Math.max(1, versao),
     versaoAnterior: versaoAnterior
       ? { ...versaoAnterior, urlVideo: comToken(versaoAnterior.urlVideo, token) ?? versaoAnterior.urlVideo }
       : null,

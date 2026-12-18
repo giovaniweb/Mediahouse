@@ -20,7 +20,11 @@ export const STATUS_PARA_COLUNA: Record<StatusInterno, StatusVisivel> = {
   editando:                    "edicao",
   edicao_finalizada:           "aprovacao",
   revisao_pendente:            "aprovacao",
-  ajuste_solicitado:           "aprovacao",
+  // Ajuste pedido volta para a Edição (Giovani, 16/12/2026): a peça está de
+  // novo com quem a faz, e é lá que o quadro precisa mostrá-la. Até aqui ela
+  // ficava parada em Aprovação e alguém arrastava à mão. O Growth (lib/
+  // growth-kanban.ts) e as gravações já a tratavam como "fazendo"/"em edição".
+  ajuste_solicitado:           "edicao",
   impedimento:                 "aprovacao",
   aprovado:                    "para_postar",
   postagem_pendente:           "para_postar",
